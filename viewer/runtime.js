@@ -29,7 +29,10 @@ scene.traverse(o => {
     if (named.has(o.name)) throw new Error('Duplicate scene object: ' + o.name)
     named.set(o.name, o)
   }
-  if (o.isMesh) o.castShadow = o.receiveShadow = true
+  if (o.isMesh) {
+    o.castShadow = o.userData.castShadow !== false
+    o.receiveShadow = true
+  }
 })
 scene.updateMatrixWorld(true)
 const bounds = obj => new T.Box3().setFromObject(obj, true)
@@ -139,6 +142,17 @@ function aim(id) {
   if (Math.max(Math.abs(point.x),Math.abs(point.y),Math.abs(point.z)) > 1 || targetAt(point.x, point.y) !== id) return null
   return [(point.x + 1) * innerWidth / 2, (1 - point.y) * innerHeight / 2]
 }
+// Downsample the rendered canvas at a fixed view. The probe distinguishes a
+// real change on screen from an event handler that only updates hidden state.
+const sample = document.createElement('canvas')
+sample.width = 96
+sample.height = 64
+const pixels = sample.getContext('2d', {willReadFrequently:true})
+function frameSample() {
+  render()
+  pixels.drawImage(canvas,0,0,sample.width,sample.height)
+  return Array.from(pixels.getImageData(0,0,sample.width,sample.height).data)
+}
 function measure({kind,probe}) {
   const obj = named.get(probe)
   if (!obj) return null
@@ -158,4 +172,4 @@ controls.addEventListener('change', render)
 window.addEventListener('resize', resize)
 resize()
 view(plan.views[0].id)
-window.studio = { view, walkRoute, geometryIssues, aim, measure }
+window.studio = { view, walkRoute, geometryIssues, aim, measure, frameSample }

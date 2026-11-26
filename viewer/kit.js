@@ -32,5 +32,34 @@ export function createKit(cup) {
     geometry.setIndex(cup.index)
     return new T.Mesh(geometry, new T.MeshStandardMaterial({ color: '#6caaa4', roughness: 0.24 }))
   }
-  return { panel, wood, asset }
+  // Both furniture recipes use a base-center origin. Keep the moving drawer
+  // and its clickable face separate so authors can name and measure each one.
+  function nightstand() {
+    const body = new T.Group(), drawer = new T.Group()
+    const oak = wood('#a47753'), walnut = wood('#704b35')
+    const brass = new T.MeshStandardMaterial({color:'#ba9254',roughness:.35})
+    function part(parent, mesh, x,y,z) {
+      mesh.position.set(x,y,z)
+      parent.add(mesh)
+      return mesh
+    }
+    function board(parent,x,y,z,w,h,d,mat) {
+      return part(parent,new T.Mesh(new T.BoxGeometry(w,h,d),mat),x,y,z)
+    }
+    for(const x of [-.255,.255]) for(const z of [-.20,.20])
+      part(body,new T.Mesh(new T.CylinderGeometry(.026,.033,.18,32),walnut),x,.09,z)
+    for(const x of [-.285,.285]) board(body,x,.36,0,.05,.45,.50,oak)
+    board(body,0,.16,0,.56,.06,.50,oak)
+    board(body,0,.36,-.225,.55,.40,.045,oak)
+    const top = part(body,panel(.65,.065,.56,wood('#bb966e'),.024),0,.61,0)
+    part(body,drawer,0,.41,0)
+    board(drawer,0,-.086,0,.52,.025,.42,walnut)
+    for(const x of [-.255,.255]) board(drawer,x,0,0,.025,.17,.42,walnut)
+    board(drawer,0,0,-.20,.51,.17,.025,walnut)
+    const front = part(drawer,panel(.55,.229,.032,oak,.012),0,0,.244)
+    const pull = board(drawer,0,0,.276,.15,.022,.036,brass)
+    function toggle() { drawer.position.z = drawer.position.z ? 0 : .27 }
+    return {body,top,drawer,front,pull,toggle}
+  }
+  return { panel, wood, asset, nightstand }
 }

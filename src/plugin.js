@@ -76,7 +76,7 @@ export function apply(ctx, config) {
       },
       output:{
         schema:shape({ok:{type:'boolean'},mode,revision:str,errors:array(str),
-          ...(preview ? {views:array(object),html:object} : {issues:array(object),interactions:array(object)})}),
+          ...(preview ? {views:array(object),html:object} : {issues:array(object),interactions:array(object),checked:object})}),
         render(args,value) {
           const blocks = text(args,value)
           if (args.includeImages && value.views) for (const view of value.views) blocks.push({type:'image',attachment:view.image})

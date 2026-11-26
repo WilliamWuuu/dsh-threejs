@@ -9,6 +9,8 @@ async function check(page, plan) {
     const read = () => page.evaluate(a=>studio.measure(a), action)
     const baseline = await read()
     const samples = [baseline]
+    const initialFrame = await page.evaluate(()=>studio.frameSample())
+    const changedPixels = []
     let reason
     for (let i=0; i<2; i++) {
       const at = await page.evaluate(id=>studio.aim(id), action.object)
@@ -24,13 +26,23 @@ async function check(page, plan) {
         }, {action, baseline, undo:i === 1}, {timeout:1200})
       } catch (e) { if (e.name !== 'TimeoutError') throw e }
       samples.push(await read())
+      const frame = await page.evaluate(()=>studio.frameSample())
+      let changed = 0
+      for (let p=0; p<frame.length; p+=4) {
+        if (Math.max(...[0,1,2].map(c=>Math.abs(frame[p+c]-initialFrame[p+c]))) >= 5) changed++
+      }
+      changedPixels.push(changed)
     }
     if (!reason && (distance(samples[0],samples[1]) < (action.kind === 'slide' ? .02 : .01) ||
         distance(samples[0],samples[2]) > .005)) reason = 'no_reversible_effect'
+    if (!reason && changedPixels[0] < 3) reason = 'no_visible_effect'
     if (reason) issues.push({kind:'interaction', id:action.id, object:action.object, view:action.view, reason})
-    interactions.push({id:action.id, passed:!reason, samples})
+    interactions.push({id:action.id, passed:!reason, samples, changedPixels})
   }
-  return {issues, interactions}
+  return {issues, interactions, checked:{
+    objects:plan.objects.length, supports:plan.objects.filter(o=>o.supportedBy).length,
+    route:plan.route, interactions:plan.interactions.length
+  }}
 }
 // No HTTP server or workspace file URLs. Serve exactly one in-memory document
 // to a fresh context. Its import map contains the complete offline library.

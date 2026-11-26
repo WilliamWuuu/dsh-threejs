@@ -1,0 +1,55 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { buildDocument } from '../src/document.js'
+import { inspect } from '../src/browser.js'
+import { apply } from '../src/plugin.js'
+
+const read = file => readFile(new URL('../examples/bedroom/'+file,import.meta.url),'utf8')
+const plan = JSON.parse(await read('scene-plan.json'))
+const source = await read('scene.js')
+async function render(plan,source,preview=false) {
+  const doc = await buildDocument(plan,source)
+  return inspect({...doc,plan,preview,config:{executablePath:process.env.CHROME_PATH}})
+}
+test('the registered catalog filters fixed assets and supplies an editable scene contract',async()=>{
+  const tools = new Map()
+  apply({effect(){},tools:{register(tool){ tools.set(tool.name,tool) }}},{})
+  assert.equal(tools.size,3)
+  const exec = {signal:new AbortController().signal}
+  const run = mode=>tools.get('scene_catalog').execute({mode, query:'cup'},exec)
+  assert.equal((await run('procedural')).entries.length,0)
+  assert.equal((await run('assets')).entries[0].license,'CC0-1.0')
+  await assert.rejects(tools.get('scene_check').execute({directory:'../other'},exec),/relative/)
+})
+test('each content hash identifies mode, plan and source; unresolved references fail early',async()=>{
+  const {revision} = await buildDocument(plan,source)
+  assert.equal(revision,(await buildDocument(plan,source)).revision)
+  assert.notEqual(revision,(await buildDocument(plan,source+'\n')).revision)
+  assert.notEqual(revision,(await buildDocument({...plan,mode:'assets'},source)).revision)
+  await assert.rejects(buildDocument({...plan,objects:[]},source),/reference/)
+})
+for (const mode of ['procedural','assets']) {
+  test(mode + ' bedroom renders, supports its furnishings and responds to actual clicks',async()=>{
+    const report = await render({...plan,mode},source)
+    assert.equal(report.ok,true,JSON.stringify(report))
+    assert.deepEqual(report.interactions[0].samples,[[2],[0],[2]])
+    const drawer = report.interactions[1].samples
+    assert.ok(Math.abs(drawer[1][2]-drawer[0][2]-.27)<1e-5)
+    assert.deepEqual(drawer[2],drawer[0])
+  })
+}
+test('a floating lamp, blocked walk and dead switch produce actionable object IDs',async()=>{
+  const broken = source.replace('0,.6425,0,cabinet','0,.7025,0,cabinet')
+    .replace('bulb.intensity=bulb.intensity ? 0 : 2','bulb.intensity=2')
+  const report = await render({...plan,route:[[1.68,2.76],[-1.22,-1.03]]},broken)
+  assert.equal(report.ok,false)
+  assert.ok(report.issues.some(i=>i.object==='lamp' && i.kind==='support' && Math.abs(i.gapMeters-.06)<.001))
+  assert.ok(report.issues.some(i=>i.object==='bed' && i.kind==='route'))
+  assert.ok(report.issues.some(i=>i.id==='switch_lamp' && i.reason==='no_reversible_effect'))
+})
+test('a scene JS error is returned to the author',async()=>{
+  const result=await render(plan,'export function buildScene(){ throw new Error("missing bed geometry") }',true)
+  assert.equal(result.ok,false)
+  assert.ok(result.errors.some(e=>e.includes('missing bed geometry')))
+})

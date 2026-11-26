@@ -1,5 +1,43 @@
 [
-  {"id":"wood","label":"木纹材质 / oak wood grain","kind":"procedural","use":"kit.wood('#996747')","scale":"UV spans one board","orientation":"grain runs along U"},
-  {"id":"panel","label":"圆角木板 / rounded furniture panel","kind":"procedural","use":"kit.panel(width, height, depth, material, radius = 0.025)","scale":"dimensions in meters","orientation":"origin at center, Y up","support":"upper face y = height / 2"},
-  {"id":"cup","label":"陶瓷马克杯 / ceramic mug","kind":"asset","use":"kit.asset('cup')","scale":"approximately 0.13 × 0.10 × 0.09 m","orientation":"base at origin, Y up, handle +X","version":"1","source":"assets/cup.json (original fixed triangle mesh for this project)","license":"CC0-1.0","movableParts":[]}
+  {
+    "id": "wood",
+    "label": "木纹材质 / oak wood grain",
+    "kind": "procedural",
+    "use": "kit.wood('#996747')",
+    "scale": "UV spans one board",
+    "orientation": "grain runs along U"
+  },
+  {
+    "id": "panel",
+    "label": "圆角木板 / rounded furniture panel",
+    "kind": "procedural",
+    "use": "kit.panel(width, height, depth, material, radius = 0.025)",
+    "scale": "dimensions in meters",
+    "orientation": "origin at center, Y up",
+    "support": "upper face y = height / 2"
+  },
+  {
+    "id": "nightstand",
+    "label": "带独立抽屉的床头柜 / nightstand drawer cabinet",
+    "kind": "procedural",
+    "use": "const n = kit.nightstand(); scene.add(n.body); n.front.name='handle'; n.pull.name='pull'; n.drawer.name='drawer'; interact('handle',n.toggle); interact('pull',n.toggle)",
+    "scale": "0.65 × 0.6425 × 0.56 m closed",
+    "orientation": "base center, Y up, drawers open toward +Z",
+    "support": "top face at local y=0.6425; name n.top for support checks",
+    "movableParts": [
+      "drawer: 0.27 m travel on +Z"
+    ]
+  },
+  {
+    "id": "cup",
+    "label": "陶瓷马克杯 / ceramic mug",
+    "kind": "asset",
+    "use": "kit.asset('cup')",
+    "scale": "approximately 0.13 × 0.10 × 0.09 m",
+    "orientation": "base at origin, Y up, handle +X",
+    "version": "1",
+    "source": "assets/cup.json (original fixed triangle mesh for this project)",
+    "license": "CC0-1.0",
+    "movableParts": []
+  }
 ]

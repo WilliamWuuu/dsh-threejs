@@ -42,8 +42,28 @@ export function buildScene({ THREE: T, scene, kit, plan, interact }) {
   box(scene,2.55,1.53,-3.24,.30,3.06,.08,plaster)
   box(scene,1.47,.475,-3.24,1.86,.95,.08,plaster)
   box(scene,1.47,2.875,-3.24,1.86,.35,.08,plaster)
-  const sky = new T.MeshBasicMaterial({color:'#ffe7af'})
-  box(scene,1.47,1.825,-3.4,1.96,1.85,.04,sky)
+  const skyline = document.createElement('canvas')
+  skyline.width = 512
+  skyline.height = 384
+  const g = skyline.getContext('2d')
+  const dusk = g.createLinearGradient(0,0,0,384)
+  dusk.addColorStop(0,'#93b4c0')
+  dusk.addColorStop(.62,'#f0c698')
+  dusk.addColorStop(1,'#df9f79')
+  g.fillStyle = dusk
+  g.fillRect(0,0,512,384)
+  for (let band=0;band<3;band++) {
+    g.fillStyle = ['#beaaa2','#9c9e94','#788d84'][band]
+    g.beginPath()
+    g.moveTo(0,384)
+    for(let px=0;px<=512;px+=4) g.lineTo(px,249+35*band+28*Math.sin(px*.012+band)+8*Math.cos(px*.029-band))
+    g.lineTo(512,384)
+    g.fill()
+  }
+  const backdrop = new T.CanvasTexture(skyline)
+  backdrop.colorSpace = T.SRGBColorSpace
+  const outside = box(scene,1.47,1.825,-3.4,2.1,2,.04,new T.MeshBasicMaterial({map:backdrop,toneMapped:false}))
+  outside.userData.castShadow = false
   for(const x of [.55,1.48,2.39]) box(scene,x,1.825,-3.17,.052,1.80,.10,cream)
   for(const y of [.95,1.73,2.70]) box(scene,1.47,y,-3.17,1.89,.05,.10,cream)
   box(scene,1.47,.92,-3.10,2.03,.07,.30,lightOak)
@@ -77,25 +97,34 @@ export function buildScene({ THREE: T, scene, kit, plan, interact }) {
       .729-.30*edge*edge-.20*fall*fall+.017*Math.sin(14*x+2*Math.sin(z*4))+.011*Math.cos(z*16+x*5),z+.33)
   }
   cloth.computeVertexNormals()
+  const weave=document.createElement('canvas')
+  weave.width=weave.height=64
+  const wg=weave.getContext('2d')
+  wg.fillStyle='#eceae3'
+  wg.fillRect(0,0,64,64)
+  for(let i=0;i<64;i+=4) {
+    wg.fillStyle='#cecdc6'
+    wg.fillRect(i,0,1,64)
+    wg.fillStyle='#fffdf1'
+    wg.fillRect(0,i,64,1)
+  }
+  const thread=new T.CanvasTexture(weave)
+  thread.wrapS=thread.wrapT=T.RepeatWrapping
+  thread.repeat.set(7,5)
+  thread.colorSpace=T.SRGBColorSpace
+  teal.map=thread
   teal.side=T.DoubleSide
   bed.add(new T.Mesh(cloth,teal))
   soft(bed,0,.751,.69,1.87,.055,.24,.026,material('#bca480'))
 
-  const cabinet=group('nightstand',.12,0,-2.0)
-  for(const x of [-.255,.255]) for(const z of [-.20,.20]) cone(cabinet,x,.09,z,.026,.033,.18,walnut)
-  for(const x of [-.285,.285]) box(cabinet,x,.36,0,.05,.45,.50,oak)
-  box(cabinet,0,.16,0,.56,.06,.5,oak)
-  box(cabinet,0,.36,-.225,.55,.40,.045,oak)
-  soft(cabinet,0,.61,0,.65,.065,.56,.024,lightOak,'cabinet_top')
-  const drawer=group('drawer',0,.41,0,cabinet)
-  box(drawer,0,-.086,0,.52,.025,.42,walnut)
-  for(const x of [-.255,.255]) box(drawer,x,0,0,.025,.17,.42,walnut)
-  box(drawer,0,0,-.2,.51,.17,.025,walnut)
-  soft(drawer,0,0,.244,.55,.229,.032,.012,oak,'drawer_front')
-  box(drawer,0,0,.276,.15,.022,.036,brass,'drawer_pull')
-  const toggleDrawer=()=>{drawer.position.z=drawer.position.z ? 0 : .27}
-  interact('drawer_front',toggleDrawer)
-  interact('drawer_pull',toggleDrawer)
+  const furniture = kit.nightstand()
+  const cabinet = put(furniture.body,scene,.12,0,-2.0,'nightstand')
+  furniture.top.name='cabinet_top'
+  furniture.drawer.name='drawer'
+  furniture.front.name='drawer_front'
+  furniture.pull.name='drawer_pull'
+  interact('drawer_front',furniture.toggle)
+  interact('drawer_pull',furniture.toggle)
   const lamp=group('lamp',0,.6425,0,cabinet)
   cone(lamp,0,.023,0,.11,.12,.046,brass)
   cone(lamp,0,.16,0,.018,.022,.25,brass)
@@ -118,8 +147,51 @@ export function buildScene({ THREE: T, scene, kit, plan, interact }) {
     const book=box(desk,-.47,.831+i*.045,-.07,.26,.04,.32,[teal,cream,walnut][i])
     book.rotation.y=i*.07
   }
+  // A dresser, mirror and reading shelf give the view back toward the door
+  // its own focal point and leave the walking lane clear.
+  const dresser=group('dresser',-1.12,0,2.78)
+  for(const x of [-.72,.72]) for(const z of [-.16,.16]) cone(dresser,x,.10,z,.033,.045,.2,walnut)
+  soft(dresser,0,.56,0,1.68,.78,.47,.035,oak)
+  soft(dresser,0,.97,0,1.73,.06,.51,.024,lightOak)
+  for(let row=0;row<3;row++) {
+    box(dresser,0,.31+row*.25,-.243,1.61,.225,.035,lightOak)
+    for(const x of [-.47,.47]) box(dresser,x,.34+row*.25,-.272,.12,.015,.024,brass)
+  }
+  const mirror=cone(scene,-1.17,1.80,3.17,.47,.47,.055,brass)
+  mirror.rotation.x=Math.PI/2
+  const glass=cone(scene,-1.17,1.80,3.13,.44,.44,.026,material('#9eb4af',.18))
+  glass.rotation.x=Math.PI/2
+  const plant=(parent,x,y,z,scale)=>{
+    const p=group('',x,y,z,parent)
+    p.scale.setScalar(scale)
+    cone(p,0,.12,0,.15,.112,.24,material('#b77459'))
+    cone(p,0,.247,0,.155,.15,.036,material('#c78563'))
+    cone(p,0,.268,0,.139,.139,.009,material('#594637'))
+    const colors=['#577956','#496849','#829358'].map(c=>material(c))
+    for(let i=0;i<13;i++) {
+      const a=i*2.39996, spread=.07+(i%4)*.035, height=.25+(i%5)*.085
+      const tip=new T.Vector3(Math.cos(a)*spread,height,Math.sin(a)*spread)
+      const stem=cone(p,tip.x/2,.27+tip.y/2,tip.z/2,.005,.008,tip.length(),colors[1])
+      stem.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),tip.clone().normalize())
+      const leaf=put(new T.Mesh(new T.SphereGeometry(1,12,8),colors[i%3]),p,tip.x,.27+tip.y,tip.z)
+      leaf.scale.set(.057,.128,.018)
+      leaf.rotation.order='YXZ'
+      leaf.rotation.set(.59,a,.2*Math.sin(i))
+    }
+  }
+  plant(dresser,-.46,1,0,.93)
+  plant(desk,.51,.81,-.14,.59)
+  for(let shelf=0;shelf<2;shelf++) {
+    const y=1.12+shelf*.51
+    box(scene,-2.52,y,.60,.34,.044,1.3,lightOak)
+    for(const z of [.14,1.06]) box(scene,-2.58,y-.1,z,.18,.18,.024,brass)
+    for(let i=0;i<6;i++) {
+      const h=.19+.08*(1+Math.sin(i*4))
+      box(scene,-2.54,y+.023+h/2,.1+i*.09,.20,h,.075,[teal,cream,walnut][(i+shelf)%3])
+    }
+  }
   // Small print series anchors the headboard and makes the reverse view legible.
-  for(const [x,z,flip] of [[-1.65,-3.12,1],[-.84,-3.12,1],[-.63,3.13,-1]]) {
+  for(const [x,z,flip] of [[-1.65,-3.12,1],[-.84,-3.12,1]]) {
     box(scene,x,1.87,z,.60,.81,.055,walnut)
     box(scene,x,1.87,z+.033*flip,.54,.75,.022,linen)
     const disc=cone(scene,x,1.94,z+.048*flip,.173,.173,.012,material('#ae6144'))
@@ -127,12 +199,13 @@ export function buildScene({ THREE: T, scene, kit, plan, interact }) {
     box(scene,x,1.72,z+.061*flip,.39,.105,.014,teal)
   }
   scene.add(new T.HemisphereLight('#ffedce','#c2a786',1.55))
-  const sun=put(new T.DirectionalLight('#ffd2a2',3.3),scene,2.1,2.55,-3.1)
+  const sun=put(new T.DirectionalLight('#ffe0b7',3.0),scene,2.36,2.90,-3.50)
   sun.target.position.set(-1.35,.15,.88)
   scene.add(sun.target)
   sun.castShadow=true
   sun.shadow.mapSize.set(2048,2048)
   Object.assign(sun.shadow.camera,{left:-4,right:4,top:4,bottom:-4,near:.05,far:15})
+  sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.bias=-.00025
   sun.shadow.normalBias=.012
 }

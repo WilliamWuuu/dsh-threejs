@@ -12,13 +12,13 @@ function loadLibrary() {
     read(new URL(three)), read(new URL('three.core.js', three)),
     read(new URL(import.meta.resolve('three/addons/controls/OrbitControls.js'))),
     read(new URL(import.meta.resolve('three/addons/geometries/RoundedBoxGeometry.js'))),
-    local('../viewer/kit.js'), local('../viewer/runtime.js'), local('../viewer/frame.html')
+    local('../viewer/kit.js'), local('../viewer/runtime.js'), local('../viewer/frame.html'), read(new URL('../LICENSE',three))
   ])
 }
 export async function buildDocument(plan, source) {
   validatePlan(plan)
   if (!source.trim() || Buffer.byteLength(source) > 1024 * 1024) throw new Error('scene.js must contain 1 byte to 1 MiB of module code')
-  const [module, core, orbit, rounded, kit, runtime, frame] = await (library ??= loadLibrary())
+  const [module, core, orbit, rounded, kit, runtime, frame, threeLicense] = await (library ??= loadLibrary())
   const cup = plan.mode === 'assets' ? await local('../assets/cup.json') : 'null'
   const imports = {
     three: asModule(module.replaceAll("'./three.core.js'", "'three/core'")),
@@ -27,7 +27,7 @@ export async function buildDocument(plan, source) {
     inputs: asModule('export const plan=' + JSON.stringify(plan) + ';export const cup=' + cup),
     runtime: asModule(runtime)
   }
-  const scripts = '<script type="importmap">' + JSON.stringify({imports}) + '</script>\n' +
+  const scripts = '<!-- Three.js and addons\n' + threeLicense + '\n-->\n' + '<script type="importmap">' + JSON.stringify({imports}) + '</script>\n' +
     '<script type="module">import("runtime").catch(error => fail(error.message))</script>'
   const html = frame.replace('<!-- MODULES -->', () => scripts)
   const revision = createHash('sha256').update(html).digest('hex')
