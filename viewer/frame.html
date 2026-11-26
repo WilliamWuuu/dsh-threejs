@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Three.js Scene</title><style>
+*{box-sizing:border-box}body{margin:0;color:#fff9ed;background:#33352e;font:15px/1.5 system-ui,sans-serif}canvas{display:block;width:100vw;height:100dvh;touch-action:none}header,footer{position:fixed;left:0;right:0;pointer-events:none;padding:20px 4vw}header{top:0;background:linear-gradient(#1817119c,transparent)}h1{font:500 clamp(20px,3vw,35px)/1.2 Georgia,serif;margin:0}footer{bottom:0;background:linear-gradient(transparent,#201e19d9);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}nav{display:flex;flex-wrap:wrap;gap:5px;pointer-events:auto}button{font:inherit;color:inherit;background:#272723bd;border:1px solid #fffc;border-radius:4px;padding:4px 10px;cursor:pointer}button[aria-pressed=true]{background:#fcf4df;color:#2c312a}small{font-size:12px}#err{position:fixed;top:20%;left:4%;white-space:pre-wrap;color:white;background:#653833;max-width:90vw}
+</style>
+<canvas aria-label="交互式三维场景"></canvas><header><h1></h1></header><footer><nav aria-label="机位"></nav><small>拖动环视 · 滚轮缩放 · WASD 移动 · 点击物体互动</small></footer><pre id="err" role="alert"></pre>
+<script>function fail(msg){document.querySelector('#err').textContent=String(msg).slice(0,1500)} addEventListener('error', e=>fail(e.message));addEventListener('unhandledrejection',e=>fail(e.reason));</script>
+<!-- MODULES -->
+</html>
