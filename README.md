@@ -4,12 +4,15 @@
 
 ## 打开卧室
 
-在项目根目录运行以下命令。最后一行会打印独立 HTML 的绝对路径，在支持 WebGL 2 的浏览器里打开即可。渲染库、场景源码和素材均随网页嵌入。
+仓库里的 `examples/bedroom/` 就是一个完整的 Three.js + Vite 项目。使用 Node.js 22.12+ 或 20.19+（20.x），在场景目录里运行下列命令，再打开终端打印的本机地址。
 
 ```sh
+cd examples/bedroom
 npm ci
-npm run demo
+npm run dev
 ```
+
+可以把整个场景目录复制到其他位置独立开发。构建和预览部署版本时，在同一目录运行 `npm run build`、`npm run preview`。静态站点在 `dist/`。入口和资源目录的组织参考 [Three.js 安装手册](https://threejs.org/manual/pages/installation.html) 和 [Vite 静态资源指南](https://vite.dev/guide/assets.html)。
 
 底部按钮切换门口、窗边和床头机位。拖动可绕观察点环视，滚轮可缩放，WASD 或方向键可移动。切到「床头细节」，点击灯罩、抽屉正面或拉手，再点一次即可复位。
 
@@ -30,23 +33,41 @@ dsh --profile web
 
 在 DSH 里选择一个可写工作区，向模型发送以下请求。
 
-> 请生成一间有人居住的傍晚卧室，用米建模。先用 scene_catalog 查询 procedural 模式的组件，在 my-room 中写 scene-plan.json 和 scene.js。安排门口、窗边、床头三个机位，留出走到窗边的通路，给台灯和抽屉做可逆交互。用 scene_preview 出图，运行 scene_check，按返回的对象 ID 修改源码并重新检查。最后给我 HTML 和源码位置。
+> 请生成一间有人居住的傍晚卧室，用米建模。先用 scene_init 在 my-room 建立 procedural 模式的 Vite 项目，再用 scene_catalog 查询组件，编辑 scene-plan.json 和 scene.js。安排门口、窗边、床头三个机位，留出走到窗边的通路，给台灯和抽屉做可逆交互。用 scene_preview 出图，运行 scene_check，按返回的对象 ID 修改源码并重新检查。最后给我项目目录和启动命令。
 
 | 工具 | 输入 | 结果 |
 |---|---|---|
+| `scene_init` | `directory`、`mode` | 在会话工作区建立带卧室起点的独立 Vite 项目，返回新增和已存在的文件。重试会补齐缺失文件，保留已编辑的内容 |
 | `scene_catalog` | `mode`，可选关键字 `query`，可选 `includeExample` | 可调用的组件、尺寸、支撑面、可动部件、示例计划。请求完整示例时也会返回 JS |
-| `scene_preview` | 相对当前会话目录的 `directory`，可选 `includeImages` | 各机位 PNG、相机坐标、独立 HTML、内容哈希、浏览器错误。文件由 DSH 附件服务保存，本地后端会返回路径 |
+| `scene_preview` | 相对当前会话目录的 `directory`，可选 `includeImages` | 读取项目自己的入口，返回各机位 PNG、相机坐标、项目目录、内容哈希和浏览器错误。截图由 DSH 附件服务保存 |
 | `scene_check` | 同一个 `directory` | 物体 ID、支撑间隙、阻路位置、交互前后及复位测量值、可见像素变化量 |
 
 文本模型使用默认的文字结果。对支持图像输入的模型，可以显式设置 `includeImages: true` 以接收截图。插件自身不调用模型 API。
 
 ## 编写场景
 
+```text
+my-room/
+├── index.html          # 浏览器入口，加载 main.js
+├── main.js             # 导入计划与场景，加载素材，启动查看器
+├── scene.js            # 模型编写的几何、灯光和交互
+├── scene-plan.json     # 布局、机位和检查项
+├── viewer.js           # 相机控制、拾取和检查接口
+├── kit.js              # 可复用的建模组件
+├── package.json        # three、vite 和 dev/build/preview 命令
+├── package-lock.json   # npm ci 使用的锁文件
+└── public/             # scene_init 在素材模式下生成
+    └── models/         # cup.json 和授权说明
+```
+
+素材的网页路径省略 `public` 前缀。例如文件 `public/models/cup.json` 对应 `/models/cup.json`。需要纹理时可以添加 `public/textures/`。
+
 `scene-plan.json` 定义 `mode`、房间宽高深、相机、物体 ID、支撑关系、二维行走路线和交互探针。坐标原点在地板中心，Y 轴向上。`scene.js` 导出 `buildScene({ THREE, scene, kit, plan, interact })`。把生成的对象加入场景，在 `Object3D.name` 上写入计划使用的唯一 ID，并通过 `interact(id, callback)` 注册点击。可直接参考 [卧室计划](examples/bedroom/scene-plan.json) 和 [卧室源码](examples/bedroom/scene.js)。
 
 - **纯代码模式**使用 `procedural`。可自由编写几何和程序纹理，也可调用 `kit.wood`、`kit.panel`、`kit.nightstand`。
 - **单件素材模式**使用 `assets`。在相同工具上增加 `kit.asset('cup')`，加载版本 1 的独立陶瓷杯网格。单件素材的来源、授权、尺寸、原点和朝向记录在 [目录](assets/catalog.json) 中。示例用同一份 JS 切换杯子，便于比较。
-- 浏览器提供 `three`、`three/orbit`、`three/rounded` 模块。每个场景目录由一份 JS 和一份 JSON 组成。外部 URL 和自定义相对路径模块不属于这个离线格式。
+- 场景使用标准 `three` 和 `three/addons/...` 导入。DSH 直接读取根目录中的 JS、CSS、`src/` 和 `public/`，在隔离浏览器中打开项目的 `index.html`。模板用原生 ES 模块，两种预览共用源码。在独立项目里增加的 Vite 专用转换或第三方 npm 包，需要用 Vite 验证。
+- 旧版目录只有 `scene.js` 和 `scene-plan.json` 时，原有预览、单文件 HTML 和检查仍可使用。要补齐 Vite 文件，在原目录调用相同模式的 `scene_init`。旧代码若使用 `three/orbit` 或 `three/rounded`，请把导入改为 `three/addons/controls/OrbitControls.js` 或 `three/addons/geometries/RoundedBoxGeometry.js`。
 
 ## 检查与复现
 
@@ -58,7 +79,7 @@ node src/cli.js preview examples/bedroom assets
 node src/cli.js check examples/bedroom assets
 ```
 
-CLI 将 HTML、截图和 JSON 报告写入 `out/<场景>/<模式>/<内容哈希前12位>/`。哈希覆盖计划、代码、资源和查看器。检查失败会返回非零退出码。CLI 可用 `CHROME_PATH` 指定浏览器路径。DSH 可在插件行的 `config` 中设置 `executablePath`、`channel` 和 `timeoutMs`。
+从插件根目录运行 `npm run demo` 会导出示例项目，并打印可复制的场景目录。CLI 将 Vite 源文件、截图和 JSON 报告写入 `out/<场景>/<模式>/<内容哈希前12位>/`。哈希覆盖计划、代码、资源和查看器。检查失败会返回非零退出码。CLI 可用 `CHROME_PATH` 指定浏览器路径。DSH 可在插件行的 `config` 中设置 `executablePath`、`channel` 和 `timeoutMs`。
 
 空间检查基于声明对象的世界坐标包围盒。支撑检查比对水平重合与垂直间隙，容差为 1.5 厘米。通行检查让相机沿指定路径用与键盘相同的移动逻辑前进，步长最多 8 厘米，行人半径 20 厘米。碰撞对象由 `solid` 声明。复杂曲面、未声明的障碍和自由环视时的镜头碰撞超出这项检查的覆盖范围。
 
@@ -77,4 +98,4 @@ npm pack
 git log --oneline
 ```
 
-本包直接分发可执行的 ESM 源码。`package.json` 声明 `dsh.bundle.patch` 和兼容版本，安装补丁用包名引用入口。`apply(ctx)` 声明服务注入并通过 `ctx.tools.register(defineTool(...))` 注册工具。工作区读取走 DSH 文件服务，产物走附件服务，调用取消或插件卸载会终止浏览器工作。具体约定见 [官方工具开发指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/tool.md) 和 [官方插件打包指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)。
+本包直接分发可执行的 ESM 源码。`package.json` 声明 `dsh.bundle.patch` 和兼容版本，安装补丁用包名引用入口。`apply(ctx)` 声明服务注入并通过 `ctx.tools.register(defineTool(...))` 注册工具。工作区读写走 DSH 文件服务，截图走附件服务，调用取消或插件卸载会终止浏览器工作。具体约定见 [官方工具开发指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/tool.md) 和 [官方插件打包指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)。

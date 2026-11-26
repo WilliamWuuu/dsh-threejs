@@ -1,3 +1,4 @@
+import { projectRoute } from './project-route.js'
 import { chromium } from 'playwright-core'
 
 const distance = (a,b) => Math.hypot(...a.map((n,i)=>n-b[i]))
@@ -44,9 +45,8 @@ async function check(page, plan) {
     route:plan.route, interactions:plan.interactions.length
   }}
 }
-// No HTTP server or workspace file URLs. Serve exactly one in-memory document
-// to a fresh context. Its import map contains the complete offline library.
-export async function inspect({html, plan, preview, config = {}, signal}) {
+// Serve a bounded project snapshot or a legacy standalone document to a fresh browser.
+export async function inspect({html, files, plan, preview, config = {}, signal}) {
   signal?.throwIfAborted()
   const timeout = config.timeoutMs ?? 45000
   const deadline = AbortSignal.timeout(timeout)
@@ -68,7 +68,7 @@ export async function inspect({html, plan, preview, config = {}, signal}) {
     const context = await browser.newContext({viewport:{width:960,height:640},acceptDownloads:false,serviceWorkers:'block'})
     const url = 'https://scene.invalid/'
     let served = false
-    await context.route('**/*', route => {
+    await context.route('**/*', files ? projectRoute(files,new URL(url).origin) : route => {
       if (!served && route.request().isNavigationRequest() && route.request().url() === url) {
         served = true
         return route.fulfill({contentType:'text/html; charset=utf-8', body:html})

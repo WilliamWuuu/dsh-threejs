@@ -1,0 +1,53 @@
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { validatePlan } from './plan.js'
+
+const template = new URL('../examples/bedroom/', import.meta.url)
+const entryFiles = ['scene-plan.json','scene.js','main.js','viewer.js','kit.js','package.json','package-lock.json','index.html']
+const assetFiles = ['public/models/cup.json','public/models/LICENSE.txt']
+export async function starterFiles(mode) {
+  const files = new Map()
+  for (const name of [...entryFiles,...(mode === 'assets' ? assetFiles : [])]) {
+    let content = await readFile(new URL(name,template),'utf8')
+    if (name === 'scene-plan.json') content = JSON.stringify({...JSON.parse(content),mode},null,2)+'\n'
+    files.set(name,content)
+  }
+  return files
+}
+
+// Read a portable source tree through the caller's filesystem. Ignore installs,
+// compiled output and unrelated workspace files even if the scene is at cwd.
+export async function loadProject(io, mode) {
+  const files = new Map()
+  let total = 0
+  async function add(name) {
+    const data = await io.read(name)
+    total += data.length
+    if (total > 128*1024*1024) throw new Error('Scene project exceeds 128 MiB')
+    files.set(name,data)
+  }
+  async function visit(folder) {
+    for (const entry of await io.list(folder)) {
+      if (entry.name.startsWith('.') || ['dist','node_modules'].includes(entry.name)) continue
+      const name = folder ? folder+'/'+entry.name : entry.name
+      if (entry.type === 'directory' && (folder || ['src','public'].includes(name))) await visit(name)
+      if (entry.type === 'file' && (folder || entryFiles.includes(name) || /\.(?:m?js|css)$/.test(name))) await add(name)
+    }
+  }
+  await visit('')
+  for (const name of ['index.html','main.js','scene.js','scene-plan.json','package.json','package-lock.json']) {
+    if (!files.has(name)) throw new Error('Missing '+name+' in the scene project. Run scene_init to add missing template files.')
+  }
+  const plan = JSON.parse(files.get('scene-plan.json').toString('utf8'))
+  if (mode !== undefined && mode !== plan.mode) {
+    plan.mode = mode
+    files.set('scene-plan.json',Buffer.from(JSON.stringify(plan,null,2)+'\n'))
+  }
+  validatePlan(plan)
+  const digest = createHash('sha256')
+  for (const name of [...files.keys()].sort()) {
+    const value = files.get(name)
+    digest.update(JSON.stringify([name,value.length])).update(value)
+  }
+  return {plan, files, revision:digest.digest('hex')}
+}

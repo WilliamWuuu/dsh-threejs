@@ -36,7 +36,7 @@
     "scale": "approximately 0.13 × 0.10 × 0.09 m",
     "orientation": "base at origin, Y up, handle +X",
     "version": "1",
-    "source": "assets/cup.json (original fixed triangle mesh for this project)",
+    "source": "public/models/cup.json (original fixed triangle mesh for this project)",
     "license": "CC0-1.0",
     "movableParts": []
   }

@@ -1,0 +1,75 @@
+import path from 'node:path'
+import { ToolArgsError } from '@deepseek-ai/dsh-tools'
+import { buildDocument } from './document.js'
+import { loadProject, starterFiles } from './project.js'
+
+export async function sceneDirectory(ctx, exec, directory) {
+  if (!directory?.trim() || path.isAbsolute(directory) || directory.split(/[\\/]/).includes('..'))
+    throw new ToolArgsError(['directory must be relative to the current session directory'])
+  const signal = exec.signal
+  const cwd = exec.agent ? await ctx.workingDirectory.ensure(exec.agent,signal) : undefined
+  const resolve = file => ctx.fs.resolve(file,{cwd,signal})
+  const base = await resolve('.')
+  const root = await resolve(directory)
+  const confined = target => {
+    if (!ctx.fs.contains(base,root) || !ctx.fs.contains(root,target)) throw new ToolArgsError(['Scene path leaves the workspace'])
+    return target
+  }
+  confined(root)
+  const target = async file => confined(await resolve(path.join(directory,file)))
+  return {
+    path:ctx.fs.processPath(root),
+    async exists(file) { return !!await ctx.fs.stat(await target(file),signal) },
+    async list(folder) {
+      const entries = await ctx.fs.listDir(await target(folder),signal)
+      // The DSH directory provider may resolve links. Keep traversal inside
+      // the scene and skip directory symlinks rather than following cycles.
+      const result = []
+      for (const {name,type} of entries) {
+        if (name.startsWith('.') || ['node_modules','dist'].includes(name)) continue
+        if (type === 'directory' && (await ctx.fs.lstat(path.join(directory,folder,name),{cwd},signal))?.type === 'symlink') continue
+        result.push({name,type})
+      }
+      return result
+    },
+    async read(file,limit=32*1024*1024) {
+      return Buffer.from(await ctx.fs.readBytes(await target(file),signal,limit))
+    },
+    async create(file,content) {
+      const dest = await target(file)
+      if (await ctx.fs.stat(dest,signal)) return false
+      const policy = ctx.get('sandboxPolicy')?.resolve(exec.agent ? {session:exec.agent.session} : {})
+      if (ctx.fs.sandboxMode !== undefined && !policy) throw new ToolArgsError(['Scene creation requires the session filesystem policy'])
+      try {
+        const outcome = await ctx.fs.writeText(dest,content,{kind:'createIfAbsent'},signal,policy)
+        ctx.emit('fs/observed',dest,{kind:'present',version:outcome.version},exec)
+        return true
+      } catch (e) {
+        if (e.code === 'FS_NOT_OBSERVED' && await ctx.fs.stat(dest,signal)) return false
+        throw e
+      }
+    }
+  }
+}
+
+export async function initScene(io,mode) {
+  const created = [], kept = []
+  for (const [file,content] of await starterFiles(mode)) {
+    const added = await io.create(file,content)
+    if (!added && file === 'scene-plan.json') {
+      const plan = JSON.parse((await io.read(file,65536)).toString('utf8'))
+      if (plan.mode !== mode) throw new ToolArgsError(['Existing scene mode is '+plan.mode+'. Use the same mode or a new directory.'])
+    }
+    if (added) created.push(file)
+    else kept.push(file)
+  }
+  return {directory:io.path,created,kept}
+}
+
+export async function readScene(io,mode) {
+  if (await io.exists('index.html')) return loadProject(io,mode)
+  const plan = JSON.parse((await io.read('scene-plan.json',65536)).toString('utf8'))
+  if (mode !== undefined) plan.mode = mode
+  const source = (await io.read('scene.js',1024*1024)).toString('utf8')
+  return {plan,...await buildDocument(plan,source)}
+}

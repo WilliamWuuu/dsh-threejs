@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { RoundedBoxGeometry } from 'three/rounded'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export function createKit(cup) {
   function panel(w, h, d, material, radius = 0.025) {

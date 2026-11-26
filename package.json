@@ -1,10 +1,10 @@
 {
   "name": "dsh-three-js",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Preview and inspect editable Three.js worlds in DeepSeek Harness.",
   "type": "module",
   "main": "./src/plugin.js",
-  "files": ["src", "viewer", "assets", "examples", "cordis.patch.yml", "README.md"],
+  "files": ["src", "viewer", "assets", "examples/bedroom/*.js", "examples/bedroom/*.json", "examples/bedroom/index.html", "examples/bedroom/public", "cordis.patch.yml", "README.md"],
   "scripts": {
     "demo": "node src/cli.js build examples/bedroom",
     "check": "node src/cli.js check examples/bedroom",

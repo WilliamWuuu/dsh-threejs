@@ -1,9 +1,8 @@
-import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import Schema from '@deepseek-ai/schemastery'
-import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
-import { buildDocument } from './document.js'
+import { sceneDirectory, initScene, readScene } from './workspace.js'
 import { inspect } from './browser.js'
 import { modes } from './plan.js'
 
@@ -24,31 +23,12 @@ const local = file => readFile(new URL(file,import.meta.url),'utf8')
 const catalog = JSON.parse(await local('../assets/catalog.json'))
 const example = JSON.parse(await local('../examples/bedroom/scene-plan.json'))
 const contract = [
-  'Use DSH write/edit to create scene-plan.json and scene.js in one session directory. Start with a layout in meters, then materials, then interactions.',
+  'Call scene_init(directory, mode) to create the standalone Three.js + Vite project, then edit its scene-plan.json and scene.js using DSH write/edit. Start with a layout in meters, then materials, then interactions.',
   'Use the examplePlan structure. room=[width,height,depth], origin=floor center, Y up. Each named object must have a unique Object3D.name; supportedBy names its support surface. solid enables walking collisions.',
   'scene.js exports buildScene({THREE,scene,kit,plan,interact}). Add your meshes and lights to scene. Register interact(objectName, callback) for a reversible pointer action.',
   'views have id, eye, target and optional label; route is [x,z] waypoints. Interaction kind light measures a named light intensity; slide measures world position. Declare a camera with line of sight to the clickable object.',
-  'Only offline imports three, three/rounded and three/orbit are provided. kit.asset is available only in assets mode. Call scene_preview then scene_check; edit reported object IDs and repeat with the same views.'
+  'Use standard three and three/addons/... imports. Load public/models or public/textures from /models or /textures. index.html loads main.js, and npm ci plus npm run dev runs the project independently. kit.asset is available only in assets mode. Call scene_preview then scene_check; edit reported object IDs and repeat with the same views.'
 ]
-async function sceneInput(ctx, exec, dir) {
-  if (typeof dir !== 'string' || !dir.trim() || path.isAbsolute(dir) || dir.split(/[\\/]/).includes('..'))
-    throw new ToolArgsError(['directory must be relative to the current session directory'])
-  const cwd = exec.agent ? await ctx.workingDirectory.ensure(exec.agent, exec.signal) : undefined
-  const read = async (file, limit) => {
-    const target = await ctx.fs.resolve(path.join(dir,file), {cwd,signal:exec.signal})
-    const info = await ctx.fs.stat(target,exec.signal)
-    if (info?.type !== 'file' || info.size > limit) throw new ToolArgsError([file + ' is missing, not a file or too large'])
-    const source = await ctx.fs.readText(target,exec.signal)
-    if (Buffer.byteLength(source)>limit) throw new ToolArgsError([file+' exceeds the size limit'])
-    return source
-  }
-  const [json, source] = await Promise.all([read('scene-plan.json',65536),read('scene.js',1024*1024)])
-  try {
-    const plan = JSON.parse(json)
-    return {plan, ...await buildDocument(plan,source)}
-  } catch (e) { throw new ToolArgsError([e.message]) }
-}
-
 export function apply(ctx, config) {
   const lifetime = new AbortController()
   ctx.effect(()=>()=>lifetime.abort())
@@ -64,11 +44,22 @@ export function apply(ctx, config) {
     }
   }))
 
+  ctx.tools.register(defineTool({
+    name:'scene_init', description:'Create a standalone Three.js + Vite scene folder with editable bedroom starter, npm scripts and lockfile. Reruns add missing files and preserve existing edits.',
+    parameters:{directory:{...str,required:true,description:'Scene folder relative to session cwd'},mode:{...mode,required:true}},
+    output:{schema:shape({directory:str,created:array(str),kept:array(str)}),render:text},
+    async execute(args,exec) {
+      const signal = AbortSignal.any([exec.signal,lifetime.signal])
+      const io = await sceneDirectory(ctx,{...exec,signal},args.directory)
+      return initScene(io,args.mode)
+    }
+  }))
+
   for (const preview of [true,false]) {
     ctx.tools.register(defineTool({
       name: preview ? 'scene_preview' : 'scene_check',
       description: preview
-        ? 'Render scene.js and scene-plan.json offline. Return fixed-camera PNGs, an interactive HTML, runtime errors and a content hash. Paths are on the DSH host.'
+        ? 'Open the project index.html, render fixed-camera PNGs and return its directory, runtime errors and a content hash. Older two-file scenes return standalone HTML. Paths are on the DSH host.'
         : 'Run the scene in Chrome. Measure object support, walk the planned route with collisions, click declared objects twice and measure the reversible light/slide effect. Fix issues by object ID.',
       parameters:{
         directory:{...str,required:true,description:'Scene folder relative to session cwd, e.g. my-room'},
@@ -76,7 +67,7 @@ export function apply(ctx, config) {
       },
       output:{
         schema:shape({ok:{type:'boolean'},mode,revision:str,errors:array(str),
-          ...(preview ? {views:array(object),html:object} : {issues:array(object),interactions:array(object),checked:object})}),
+          ...(preview ? {views:array(object),html:object,projectDirectory:str} : {issues:array(object),interactions:array(object),checked:object})}),
         render(args,value) {
           const blocks = text(args,value)
           if (args.includeImages && value.views) for (const view of value.views) blocks.push({type:'image',attachment:view.image})
@@ -87,8 +78,9 @@ export function apply(ctx, config) {
         const signal = AbortSignal.any([exec.signal,lifetime.signal])
         try {
           signal.throwIfAborted()
-          const {plan,html,revision} = await sceneInput(ctx,exec,args.directory)
-          const {shots,...result} = await inspect({plan,html,preview,config,signal})
+          const io = await sceneDirectory(ctx,{...exec,signal},args.directory)
+          const {plan,html,files,revision} = await readScene(io)
+          const {shots,...result} = await inspect({plan,html,files,preview,config,signal})
           const base = {mode:plan.mode,revision,...result}
           if (!preview) return base
           const views = []
@@ -98,6 +90,7 @@ export function apply(ctx, config) {
             views.push({id,eye,target,image,path:ctx.attachments.imageHostPath(image) ?? null})
           }
           signal.throwIfAborted()
+          if (files) return {...base,views,projectDirectory:io.path}
           const ref = await ctx.attachments.saveFile({name:'scene-'+revision.slice(0,12)+'.html',data:Buffer.from(html)})
           return {...base,views,html:{...ref,path:ctx.attachments.fileHostPath(ref) ?? null}}
         } catch (e) {

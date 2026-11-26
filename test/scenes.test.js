@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { buildDocument } from '../src/document.js'
 import { inspect } from '../src/browser.js'
 import { apply } from '../src/plugin.js'
+import { initScene, readScene } from '../src/workspace.js'
 
 const read = file => readFile(new URL('../examples/bedroom/'+file,import.meta.url),'utf8')
 const plan = JSON.parse(await read('scene-plan.json'))
@@ -15,7 +16,7 @@ async function render(plan,source,preview=false) {
 test('the registered catalog filters fixed assets and supplies an editable scene contract',async()=>{
   const tools = new Map()
   apply({effect(){},tools:{register(tool){ tools.set(tool.name,tool) }}},{})
-  assert.equal(tools.size,3)
+  assert.equal(tools.size,4)
   const exec = {signal:new AbortController().signal}
   const run = mode=>tools.get('scene_catalog').execute({mode, query:'cup'},exec)
   assert.equal((await run('procedural')).entries.length,0)
@@ -53,3 +54,47 @@ test('a scene JS error is returned to the author',async()=>{
   assert.equal(result.ok,false)
   assert.ok(result.errors.some(e=>e.includes('missing bed geometry')))
 })
+
+function sceneMemory() {
+  const files = new Map()
+  return {
+    files, path:'room', exists:async name=>files.has(name), read:async name=>files.get(name),
+    async create(name,content) {
+      if (files.has(name)) return false
+      files.set(name,Buffer.from(content))
+      return true
+    },
+    async list(folder) {
+      const children = new Map()
+      const prefix = folder ? folder+'/' : ''
+      for (const file of files.keys()) {
+        if (!file.startsWith(prefix)) continue
+        const [name,...rest] = file.slice(prefix.length).split('/')
+        children.set(name,{name,type:rest.length ? 'directory' : 'file'})
+      }
+      return [...children.values()]
+    }
+  }
+}
+for (const mode of ['procedural','assets']) {
+  test(mode+' scaffold is locked, runs its own entry and preserves user edits',async()=>{
+    const io = sceneMemory()
+    const {created} = await initScene(io,mode)
+    assert.ok(created.includes('index.html'))
+    assert.equal(created.includes('public/models/cup.json'),mode==='assets')
+    const manifest = JSON.parse(await io.read('package.json'))
+    const lock = JSON.parse(await io.read('package-lock.json'))
+    assert.equal(lock.packages['node_modules/vite'].version,manifest.devDependencies.vite)
+    assert.equal(lock.packages['node_modules/three'].version,manifest.dependencies.three)
+    const original = await readScene(io)
+    const report = await inspect({...original,preview:false,config:{executablePath:process.env.CHROME_PATH}})
+    assert.equal(report.ok,true,JSON.stringify(report))
+    // The saved workspace main.js, including subsequent edits, must actually run.
+    io.files.set('main.js',Buffer.from("throw new Error('edited project entry')"))
+    assert.deepEqual((await initScene(io,mode)).created,[])
+    const edited = await readScene(io)
+    assert.notEqual(edited.revision,original.revision)
+    const failed = await inspect({...edited,preview:true,config:{executablePath:process.env.CHROME_PATH}})
+    assert.ok(failed.errors.some(e=>e.includes('edited project entry')))
+  })
+}
