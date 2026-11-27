@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { buildDocument } from './document.js'
-import { loadProject, starterFiles } from './project.js'
+import { loadProject, starterFiles, starterPlan } from './project.js'
 
 export async function sceneDirectory(ctx, exec, directory) {
   if (!directory?.trim() || path.isAbsolute(directory) || directory.split(/[\\/]/).includes('..'))
@@ -52,14 +52,20 @@ export async function sceneDirectory(ctx, exec, directory) {
   }
 }
 
-export async function initScene(io,mode) {
+export async function initScene(io,mode,sceneType) {
   const created = [], kept = []
-  for (const [file,content] of await starterFiles(mode)) {
+  const requested = await starterPlan(mode,sceneType ?? 'general')
+  const planFile = 'scene-plan.json'
+  const isNew = await io.create(planFile,JSON.stringify(requested,null,2)+'\n')
+  const plan = isNew ? requested : JSON.parse((await io.read(planFile,65536)).toString('utf8'))
+  if (plan.mode !== mode) throw new ToolArgsError(['Existing scene mode is '+plan.mode+'. Use the same mode or a new directory.'])
+  if (sceneType && plan.sceneType && sceneType !== plan.sceneType) throw new ToolArgsError(['Existing scene type is '+plan.sceneType+'. Use the same type or a new directory.'])
+  if (isNew) created.push(planFile)
+  else kept.push(planFile)
+  const type = plan.sceneType ?? sceneType ?? null
+  for (const [file,content] of await starterFiles(mode,type)) {
+    if (file === planFile) continue
     const added = await io.create(file,content)
-    if (!added && file === 'scene-plan.json') {
-      const plan = JSON.parse((await io.read(file,65536)).toString('utf8'))
-      if (plan.mode !== mode) throw new ToolArgsError(['Existing scene mode is '+plan.mode+'. Use the same mode or a new directory.'])
-    }
     if (added) created.push(file)
     else kept.push(file)
   }

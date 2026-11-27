@@ -5,6 +5,10 @@ import { buildDocument } from '../src/document.js'
 import { inspect } from '../src/browser.js'
 import { apply } from '../src/plugin.js'
 import { initScene, readScene } from '../src/workspace.js'
+import { validatePlan } from '../src/plan.js'
+import { shotFilename } from '../src/preview.js'
+import { createTerrain, scatterRocks } from '../templates/shared/landscape.js'
+import { Raycaster, Vector3 } from 'three'
 
 const read = file => readFile(new URL('../examples/bedroom/'+file,import.meta.url),'utf8')
 const plan = JSON.parse(await read('scene-plan.json'))
@@ -22,6 +26,11 @@ test('the registered catalog filters fixed assets and supplies an editable scene
   const catalog = await run('procedural')
   assert.equal(catalog.entries.length,0)
   assert.equal('interactions' in catalog.examplePlan,false)
+  assert.equal(catalog.examplePlan.sceneType,'general')
+  const outdoor = await tools.get('scene_catalog').execute({mode:'procedural',sceneType:'landscape',includeExample:true},exec)
+  assert.ok(outdoor.entries.some(e=>e.id==='terrain'))
+  assert.ok(!outdoor.entries.some(e=>e.id==='nightstand'))
+  assert.match(outdoor.exampleSource,/createTerrain/)
   assert.equal((await run('assets')).entries[0].license,'CC0-1.0')
   await assert.rejects(tools.get('scene_check').execute({directory:'../other'},exec),/relative/)
 })
@@ -63,7 +72,7 @@ test('older furniture and registrations still render as a static scene',async()=
     }`
   const report = await render(legacyPlan,legacyScene)
   assert.equal(report.ok,true,JSON.stringify(report))
-  assert.deepEqual(report.checked,{objects:4,supports:0,route:plan.route})
+  assert.deepEqual(report.checked,{objects:4,supports:0,route:plan.route,ground:{source:'none',samples:0,hits:0}})
   assert.equal('interactions' in report,false)
 })
 test('a scene JS error is returned to the author',async()=>{
@@ -115,3 +124,110 @@ for (const mode of ['procedural','assets']) {
     assert.ok(failed.errors.some(e=>e.includes('edited project entry')))
   })
 }
+
+test('typed scaffolds resume using the saved type, and reject conflicting inputs before other writes',async()=>{
+  const io=sceneMemory()
+  await initScene(io,'assets','interior')
+  assert.equal(JSON.parse(await io.read('scene-plan.json')).sceneType,'interior')
+  io.files.delete('scene.js')
+  await assert.rejects(initScene(io,'assets','landscape'),/Existing scene type/)
+  await assert.rejects(initScene(io,'procedural'),/Existing scene mode/)
+  assert.equal(await io.exists('scene.js'),false)
+  assert.deepEqual((await initScene(io,'assets')).created,['scene.js'])
+  assert.match((await io.read('scene.js')).toString(),/plaster/)
+})
+
+test('route, slope, coverage and contact options are validated',()=>{
+  assert.doesNotThrow(()=>validatePlan({...plan,route:[]}))
+  for (const ground of [{maxSlopeDegrees:-1},{coverage:[1,1,0,0]},{contactTolerance:-1},{surfaces:['a','a']}]) {
+    assert.throws(()=>validatePlan({...plan,ground}),/ground/)
+  }
+})
+
+test('landscape checks its surface and renders distinct registered passes at matching cameras',async()=>{
+  const io=sceneMemory()
+  await initScene(io,'procedural','landscape')
+  const project = await readScene(io)
+  const checked=await inspect({...project,preview:false})
+  assert.equal(checked.ok,true,JSON.stringify(checked.issues))
+  assert.equal(checked.checked.ground.hits,checked.checked.ground.samples)
+  assert.equal(checked.checked.ground.coverageSamples,25)
+  const preview=await inspect({...project,preview:true,previewPass:'both'})
+  assert.equal(preview.ok,true,JSON.stringify(preview.errors))
+  assert.equal(preview.shots.length,project.plan.views.length*2)
+  for (let i=0;i<preview.shots.length;i+=2) {
+    const [beauty,clay]=preview.shots.slice(i,i+2)
+    assert.equal(beauty.id,clay.id)
+    assert.deepEqual(beauty.eye,clay.eye)
+    assert.equal(shotFilename(beauty),beauty.id+'.png')
+    assert.equal(shotFilename(clay),clay.id+'.clay.png')
+    assert.ok(!beauty.data.equals(clay.data))
+    assert.ok(beauty.renderStats.triangles>0)
+  }
+})
+
+test('an untagged collapsed legacy terrain and clipped sky fail, and the corrected geometry passes',async()=>{
+  const old={...plan,room:[8,4,10],views:[{id:'start',eye:[0,1,4],target:[0,1,-10]}],objects:[],route:[[0,4],[0,-2]]}
+  const source=`
+    export function buildScene({THREE:T,scene}) {
+      const plane=new T.PlaneGeometry(12,12,8,8)
+      const pos=plane.attributes.position
+      for(let i=0;i<pos.count;i++) pos.setY(i,0)
+      const terrain=new T.Mesh(plane,new T.MeshBasicMaterial())
+      terrain.rotation.x=-Math.PI/2
+      scene.add(terrain,new T.Mesh(new T.SphereGeometry(99,64,32),new T.MeshBasicMaterial({side:T.BackSide})))
+    }`
+  // Use a saved Vite viewer that predates the render state hook.
+  const io=sceneMemory()
+  await initScene(io,'procedural')
+  io.files.set('scene-plan.json',Buffer.from(JSON.stringify(old)))
+  io.files.set('viewer.js',Buffer.from(`import * as T from 'three'
+    export async function startViewer({buildScene,plan}) {
+      const scene=new T.Scene(), camera=new T.PerspectiveCamera(63,1.5,0.025,100)
+      const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')})
+      buildScene({THREE:T,scene})
+      window.studio={geometryIssues:()=>[],walkRoute:()=>[],view(){
+        camera.position.fromArray(plan.views[0].eye)
+        camera.lookAt(...plan.views[0].target)
+        renderer.render(scene,camera)
+      }}
+      studio.view()
+    }`))
+  async function checkSource(code) {
+    io.files.set('scene.js',Buffer.from(code))
+    return inspect({...await readScene(io),preview:false,config:{executablePath:process.env.CHROME_PATH}})
+  }
+  const result=await checkSource(source)
+  assert.equal(result.checked.ground.source,'inferred')
+  assert.ok(result.issues.some(i=>i.kind==='ground_missing' && i.where==='route'))
+  assert.ok(result.issues.some(i=>i.kind==='sky_clipping' && i.view==='start'))
+  const corrected=await checkSource(source.replace('pos.setY(i,0)','pos.setZ(i,0)').replace('SphereGeometry(99','SphereGeometry(80'))
+  assert.equal(corrected.ok,true,JSON.stringify(corrected.issues))
+})
+
+test('walking height follows the rendered triangles; rock placement is repeatable',()=>{
+  const terrain=createTerrain({width:10,depth:8,segments:6,elevation:(x,z)=>x*z*0.2})
+  const ray=new Raycaster()
+  for (const [x,z] of [[0.22,0.92],[-1.4,0.21],[5,4]]) {
+    ray.set(new Vector3(x,10,z),new Vector3(0,-1,0))
+    const actual=ray.intersectObject(terrain.mesh)[0].point.y
+    assert.ok(Math.abs(actual-terrain.heightAt(x,z))<1e-6)
+  }
+  assert.equal(terrain.heightAt(6,0),undefined)
+  const rocks=seed=>scatterRocks({terrain,count:8,seed}).children[0].instanceMatrix.array
+  assert.deepEqual(rocks(21),rocks(21))
+  assert.notDeepEqual(rocks(21),rocks(22))
+})
+
+test('walkable slope, off-route coverage and contact checks report their own measurements',async()=>{
+  const steep={...plan, ground:{surfaces:['slope'],maxSlopeDegrees:15,contactTolerance:0.02,coverage:[-4,-4,4,4]},
+    route:[[0,0],[0,0.5]],objects:[{id:'foot',grounded:true}]}
+  const result=await render(steep,`export function buildScene({THREE:T,scene}) {
+    const floor=new T.Mesh(new T.PlaneGeometry(4,4),new T.MeshStandardMaterial())
+    floor.name='slope';floor.rotation.x=-Math.PI/3;scene.add(floor)
+    const foot=new T.Mesh(new T.BoxGeometry(0.1,0.1,0.1));foot.name='foot';foot.position.y=1;scene.add(foot)
+  }`)
+  assert.ok(result.issues.some(i=>i.kind==='ground_slope' && i.slopeDegrees===30))
+  assert.ok(result.issues.some(i=>i.kind==='ground_missing' && i.where==='coverage'))
+  assert.ok(result.issues.some(i=>i.kind==='ground_contact' && i.object==='foot' && i.gapMeters>0.9))
+})

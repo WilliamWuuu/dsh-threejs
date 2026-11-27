@@ -10,7 +10,8 @@ export async function startViewer({ buildScene, plan, cup }) {
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.toneMapping = T.ACESFilmicToneMapping
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(63, 1, 0.025, 100)
+  const far = Math.max(100, Math.hypot(...plan.room)*3, ...plan.views.map(v=>Math.hypot(...v.eye)+Math.hypot(...v.target)))
+  const camera = new T.PerspectiveCamera(63, 1, 0.025, far)
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
   controls.minDistance = 0.18
@@ -20,7 +21,8 @@ export async function startViewer({ buildScene, plan, cup }) {
   const context = { THREE: T, scene, kit, plan }
   // Pre-0.3 plans supplied this callback during construction, even for a still preview.
   if (Array.isArray(plan.interactions)) context.interact = () => {}
-  await buildScene(context)
+  const world = await buildScene(context)
+  const groundHeight = world?.groundHeight ?? (() => 0)
   const named = new Map()
   scene.traverse(o => {
     if (o.name) {
@@ -59,12 +61,18 @@ export async function startViewer({ buildScene, plan, cup }) {
   }
   function obstruction(x, z, solids) {
     if (Math.abs(x) + radius > plan.room[0] / 2 || Math.abs(z) + radius > plan.room[2] / 2) return 'room'
+    const y = groundHeight(x,z)
+    if (!Number.isFinite(y)) return 'ground'
     for (const {id, box: {min, max}} of solids) {
-      if (min.y < 1.8 && max.y > .05 && x + radius > min.x && x - radius < max.x && z + radius > min.z && z - radius < max.z) return id
+      if (min.y < y+1.8 && max.y > y+.05 && x + radius > min.x && x - radius < max.x && z + radius > min.z && z - radius < max.z) return id
     }
   }
   function move(dx, dz) {
     if (obstruction(camera.position.x + dx, camera.position.z + dz, solidBounds())) return
+    const oldY = groundHeight(camera.position.x,camera.position.z)
+    const dy = Number.isFinite(oldY) ? groundHeight(camera.position.x+dx,camera.position.z+dz)-oldY : 0
+    camera.position.y += dy
+    controls.target.y += dy
     camera.position.x += dx
     camera.position.z += dz
     controls.target.x += dx
@@ -72,6 +80,7 @@ export async function startViewer({ buildScene, plan, cup }) {
     controls.update()
   }
   function walkRoute() {
+    if (!plan.route.length) return []
     const solids = solidBounds()
     let [fromX, fromZ] = plan.route[0]
     for (const [x, z] of plan.route) {
@@ -126,5 +135,5 @@ export async function startViewer({ buildScene, plan, cup }) {
   window.addEventListener('resize', resize)
   resize()
   view(plan.views[0].id)
-  window.studio = { view, walkRoute, geometryIssues }
+  window.studio = { view, walkRoute, geometryIssues, getRenderState:() => ({THREE:T, scene, camera, renderer}) }
 }

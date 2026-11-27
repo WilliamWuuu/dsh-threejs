@@ -1,6 +1,14 @@
 # DSH Three.js 场景插件
 
-在 DeepSeek Harness 的对话中生成可编辑的 Three.js 小世界。模型用 DSH 自带的文件工具编写空间计划和场景代码，本插件提供组件检索、离线浏览器渲染、固定机位截图、物体支撑检查和通行路线检查。示例是一间能从门口走到窗边的傍晚卧室。
+在 DeepSeek Harness 的对话中生成可编辑的 Three.js 场景。模型选择起点、编写空间计划与场景代码，插件用真实浏览器验证几何，并从固定机位返回灰模和最终材质图。仓库中的手写卧室用于回归测试。新工程与组件目录默认打开中性场景。
+
+| `sceneType` | 生成起点 | 适用场景 |
+|---|---|---|
+| `general`（默认） | 中性地面和基础光照 | 展品、装置、自定义世界。非步行场景可以使用空路线 `[]` |
+| `interior` | 带窗洞、灰泥、日光的空房壳 | 展厅、工作室、居住空间 |
+| `landscape` | 可编辑的高度场、分层土石材质、实例化岩群、远中近三个机位 | 山谷、荒原、行星地表 |
+
+每种起点都支持 `procedural` 和 `assets`。两者控制可用素材，独立于场景类型。
 
 ## 打开卧室
 
@@ -33,14 +41,14 @@ dsh --profile web
 
 在 DSH 里选择一个可写工作区，向模型发送以下请求。
 
-> 请生成一间有人居住的傍晚卧室，用米建模。先用 scene_init 在 my-room 建立 procedural 模式的 Vite 项目，再用 scene_catalog 查询组件，编辑 scene-plan.json 和 scene.js。安排门口、窗边、床头三个机位，留出从门口走到窗边的通路，将台灯放稳在床头柜上。用 scene_preview 出图，运行 scene_check，按返回的对象 ID 修改源码并重新检查。最后给我项目目录和启动命令。
+> 请生成一处黄昏时的火星科考站。用 scene_init 在 mars-station 建立 landscape 场景，采用 procedural 模式。用 scene_catalog 查询地形与岩石组件。沿登陆点、坑口、探测车安排三个机位，声明要走过的地面和需要贴地的车轮。用 scene_check 检查路线、车轮接触和天空。用 scene_preview 的 both 模式比较三个机位的灰模和材质图。修正后用原机位再验证，最后给出项目目录和启动命令。
 
 | 工具 | 输入 | 结果 |
 |---|---|---|
-| `scene_init` | `directory`、`mode` | 在会话工作区建立带卧室起点的独立 Vite 项目，返回新增和已存在的文件。重试会补齐缺失文件，保留已编辑的内容 |
-| `scene_catalog` | `mode`，可选关键字 `query`，可选 `includeExample` | 可调用的组件、尺寸、朝向、支撑面、示例计划。请求完整示例时也会返回 JS |
-| `scene_preview` | 相对当前会话目录的 `directory`，可选 `includeImages` | 读取项目自己的入口，返回各机位 PNG、相机坐标、项目目录、内容哈希和浏览器错误。截图由 DSH 附件服务保存 |
-| `scene_check` | 同一个 `directory` | 物体 ID、支撑间隙、阻路位置和已检查的路线 |
+| `scene_init` | `directory`、`mode`，可选 `sceneType` | 建立独立 Vite 项目。重复调用会采用已保存的场景类型，补齐缺失文件并保留已有编辑 |
+| `scene_catalog` | `mode`，可选 `sceneType`、`query`、`includeExample` | 按类型浏览组件，或按关键词跨类型查询。返回所选类型的示例计划，可附上对应 JS |
+| `scene_preview` | `directory`，可选 `previewPass`、`includeImages` | `beauty` 为原场景，`clay` 为中性光照灰模，`both` 为同机位配对图。每张带机位、类型及可取得的绘制次数、三角形数 |
+| `scene_check` | 同一个 `directory` | 物件支撑、障碍、真实地表采样、坡度、接触误差以及机位天空远端裁切 |
 
 文本模型使用默认的文字结果。对支持图像输入的模型，可以显式设置 `includeImages: true` 以接收截图。插件自身不调用模型 API。
 
@@ -54,6 +62,8 @@ my-room/
 ├── scene-plan.json     # 布局、机位和检查项
 ├── viewer.js           # 相机控制、路线和支撑检查
 ├── kit.js              # 可复用的建模组件
+├── landscape.js        # createTerrain 和 scatterRocks
+├── materials.js        # plaster 和 wovenFabric
 ├── package.json        # three、vite 和 dev/build/preview 命令
 ├── package-lock.json   # npm ci 使用的锁文件
 └── public/             # scene_init 在素材模式下生成
@@ -81,13 +91,35 @@ node src/cli.js check examples/bedroom assets
 
 从插件根目录运行 `npm run demo` 会导出示例项目，并打印可复制的场景目录。CLI 将 Vite 源文件、截图和 JSON 报告写入 `out/<场景>/<模式>/<内容哈希前12位>/`。哈希覆盖计划、代码、资源和查看器。检查失败会返回非零退出码。CLI 可用 `CHROME_PATH` 指定浏览器路径。DSH 可在插件行的 `config` 中设置 `executablePath`、`channel` 和 `timeoutMs`。
 
-空间检查基于声明对象的世界坐标包围盒。支撑检查比对水平重合与垂直间隙，容差为 1.5 厘米。通行检查沿指定路线每隔最多 8 厘米取样，以与键盘漫游相同的碰撞规则检查半径 20 厘米的行人能否通过。碰撞对象由 `solid` 声明。复杂曲面、未声明的障碍和自由环视时的镜头碰撞超出这项检查的覆盖范围。
+### 地表与相机
+
+在计划中用 `ground.surfaces` 指定网格或组的名称。也可在代码里标记 `mesh.userData.ground = true`。这让检查器可以区分步道、屋顶、水面与装饰。旧工程里的大型水平细分平面可自动识别，报告的 `checked.ground.source` 会标为 `inferred`。旧计划若无法识别地表，结果为 `none` 且采样数为零。新计划声明步行路线时，无法找到地面会产生问题。
+
+```json
+{
+  "ground": {
+    "surfaces": ["terrain"],
+    "coverage": [-18, -20, 18, 20],
+    "maxSlopeDegrees": 35,
+    "contactTolerance": 0.05
+  },
+  "objects": [{"id": "left_wheel", "grounded": true}],
+  "route": [[-8, -14], [-5, 4], [5, 6]]
+}
+```
+
+- 路线地表检测向下投射射线，目标间距为 0.25 米，每段最多 256 步。可选的 `coverage` 按 5 × 5 个点采样指定矩形。`ground_missing` 与 `ground_slope` 给出一处出错坐标，报告包含命中数、总采样数及地表的真实包围盒。
+- 对 `grounded` 接触件，检测比较其世界包围盒底部与中心正下方的地面。建议分别命名轮胎或支脚。默认坡度上限是 35°，默认接触容差是 5 厘米。普通桌面支撑继续使用 `supportedBy`，容差为 1.5 厘米。旧有的障碍检查仍沿路线每隔最多 8 厘米检查声明为 `solid` 的物件。
+- 天空球可设置 `userData.sky = true`。检查器也识别常见的旧版内向大球体，并从各机位对中心和上半幅采样，返回遭遇远端裁切的机位与深度。场景背景纹理直接由渲染器绘制，无需设置天空球。
+- `createTerrain` 返回同一地形网格上的 `heightAt(x,z)`。在 `buildScene` 返回 `{groundHeight: terrain.heightAt}` 后，新查看器会随地形调整行走高度。
+
+比较材质与灰模可以运行 `node src/cli.js preview <项目目录> procedural both`。按机位保存 `id.png` 和 `id.clay.png`。灰模适合查看几何轮廓，依赖定制顶点着色器的形变可能与最终材质图有差异。
 
 自动检查适合发现对象级问题，构图、材质真实感和整体偏好仍需看图或实机走查。
 
 ## 比较模型生成质量
 
-建议将狭长单卧、双床客房、阁楼、儿童房、无障碍卧室和小开间作为六个独立题目。每题分别运行两种素材模式。每个模式保留三组结果，即 V4-Pro 配标准 DSH 工具、V4-Pro 配本插件、对照模型配相同插件。固定提示、Three.js 版本、可用资源、设备、生成预算与修改次数。标准工具组在交付后用同一检查器计分。
+建议选取展品、室内工作间、带坡度的峡谷、火星站等不同题目，在固定机位查看全景、行人视角和近景。每题分别运行两种素材模式。每个模式保留三组结果，即 V4-Pro 配标准 DSH 工具、V4-Pro 配本插件、对照模型配相同插件。固定提示、Three.js 版本、可用资源、设备、生成预算与修改次数。标准工具组在交付后用同一检查器计分。
 
 按题目和组别保存首次生成与最终版本、检查报告、耗时和实际费用。隐藏组名并随机展示作品，让评审完成同一条路线并查看指定机位后投胜、平或负。分别报告可运行率、空间检查通过率、偏好票和每个合格场景的成本，把失败尝试计入分母。仓库中的手写卧室用于回归测试，模型对照实验需要独立生成样本。
 

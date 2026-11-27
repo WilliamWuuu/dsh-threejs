@@ -1,4 +1,5 @@
 export const modes = ['procedural', 'assets']
+export const sceneTypes = ['general', 'interior', 'landscape']
 
 // The plan is shared by the viewer and the inspector. Reject ambiguous IDs early
 // so that a reported measurement always points back to exactly one declaration.
@@ -16,6 +17,7 @@ export function validatePlan(plan) {
     return names
   }
   if (!plan || typeof plan !== 'object' || !modes.includes(plan.mode)) fail('mode must be procedural or assets')
+  if (plan.sceneType !== undefined && !sceneTypes.includes(plan.sceneType)) fail('unknown sceneType')
   if (!vector(plan.room, 3) || plan.room.some(n => n <= 0)) fail('room must be positive [width,height,depth] in meters')
   const views = ids(plan.views, 'views')
   if (!views.size || views.size > 8) fail('provide 1 to 8 views')
@@ -26,7 +28,19 @@ export function validatePlan(plan) {
   for (const obj of plan.objects) {
     if (obj.supportedBy !== undefined && (!objects.has(obj.supportedBy) || obj.supportedBy === obj.id)) fail('invalid support for ' + obj.id)
     if (obj.solid !== undefined && typeof obj.solid !== 'boolean') fail('solid must be boolean on ' + obj.id)
+    if (obj.grounded !== undefined && typeof obj.grounded !== 'boolean') fail('grounded must be boolean on ' + obj.id)
   }
-  if (!Array.isArray(plan.route) || plan.route.length < 2 || plan.route.length > 64 || !plan.route.every(p => vector(p, 2))) fail('route needs 2 to 64 [x,z] waypoints')
+  if (plan.ground !== undefined) {
+    const ground = plan.ground
+    if (!ground || typeof ground !== 'object' || Array.isArray(ground)) fail('ground must be an object')
+    if (ground.surfaces !== undefined && (!Array.isArray(ground.surfaces) || !ground.surfaces.length ||
+        ground.surfaces.length > 256 || !ground.surfaces.every(id) || new Set(ground.surfaces).size !== ground.surfaces.length)) {
+      fail('ground.surfaces must list unique surface IDs')
+    }
+    if (ground.maxSlopeDegrees !== undefined && (!Number.isFinite(ground.maxSlopeDegrees) || ground.maxSlopeDegrees < 0 || ground.maxSlopeDegrees > 90)) fail('ground.maxSlopeDegrees must be between 0 and 90')
+    if (ground.contactTolerance !== undefined && (!Number.isFinite(ground.contactTolerance) || ground.contactTolerance < 0)) fail('ground.contactTolerance must be a nonnegative distance in meters')
+    if (ground.coverage !== undefined && (!vector(ground.coverage,4) || ground.coverage[0] >= ground.coverage[2] || ground.coverage[1] >= ground.coverage[3])) fail('ground.coverage must be [minX,minZ,maxX,maxZ] in meters with positive area')
+  }
+  if (!Array.isArray(plan.route) || plan.route.length === 1 || plan.route.length > 64 || !plan.route.every(p => vector(p, 2))) fail('route must be empty or contain 2 to 64 [x,z] waypoints')
   return plan
 }

@@ -1,16 +1,33 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { validatePlan } from './plan.js'
+import { modes, sceneTypes, validatePlan } from './plan.js'
 
-const template = new URL('../examples/bedroom/', import.meta.url)
+const runtimeFiles = new URL('../examples/bedroom/', import.meta.url)
+const shared = new URL('../templates/shared/', import.meta.url)
 const entryFiles = ['scene-plan.json','scene.js','main.js','viewer.js','kit.js','package.json','package-lock.json','index.html']
 const assetFiles = ['public/models/cup.json','public/models/LICENSE.txt']
-export async function starterFiles(mode) {
+
+export async function readStarter(sceneType, name) {
+  if (!sceneTypes.includes(sceneType)) throw new Error('Unknown scene type: '+sceneType)
+  return readFile(new URL('../templates/'+sceneType+'/'+name,import.meta.url),'utf8')
+}
+
+export async function starterPlan(mode, sceneType) {
+  if (!modes.includes(mode)) throw new Error('Unknown asset mode: '+mode)
+  return {...JSON.parse(await readStarter(sceneType,'scene-plan.json')),mode}
+}
+
+// A null type is used only when repairing an existing, untyped scene.
+export async function starterFiles(mode, sceneType = 'general') {
   const files = new Map()
-  for (const name of [...entryFiles,...(mode === 'assets' ? assetFiles : [])]) {
-    let content = await readFile(new URL(name,template),'utf8')
+  const companions = sceneType ? ['materials.js','landscape.js'] : []
+  for (const name of [...entryFiles, ...companions, ...(mode === 'assets' ? assetFiles : [])]) {
+    const base = companions.includes(name) ? shared : runtimeFiles
+    let content = sceneType && (name==='scene.js' || name==='scene-plan.json')
+      ? await readStarter(sceneType,name)
+      : await readFile(new URL(name,base),'utf8')
     if (name === 'scene-plan.json') content = JSON.stringify({...JSON.parse(content),mode},null,2)+'\n'
-    files.set(name,content)
+    files.set(name, content)
   }
   return files
 }

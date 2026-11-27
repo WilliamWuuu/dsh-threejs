@@ -18,6 +18,7 @@
   },
   {
     "id": "nightstand",
+    "sceneTypes": ["interior"],
     "label": "木制床头柜 / wooden nightstand",
     "kind": "procedural",
     "use": "const n = kit.nightstand(); scene.add(n.body); n.top.name = 'cabinet_top'",
@@ -35,5 +36,35 @@
     "version": "1",
     "source": "public/models/cup.json (original fixed triangle mesh for this project)",
     "license": "CC0-1.0"
+  },
+  {
+    "id": "terrain",
+    "kind": "procedural",
+    "sceneTypes": ["landscape"],
+    "label": "分层地表 / terrain height field, soil and bedrock",
+    "use": "import { createTerrain } from './landscape.js'; const terrain = createTerrain({width:80, depth:80, elevation:(x,z)=>Math.sin(x/8), detailMeters:1}); scene.add(terrain.mesh); return {groundHeight:terrain.heightAt}",
+    "scale": "World meters, centered at the origin; heightAt uses the rendered triangle interpolation"
+  },
+  {
+    "id": "rocks",
+    "kind": "procedural",
+    "sceneTypes": ["landscape"],
+    "label": "岩石分布 / instanced rock scatter",
+    "use": "import { scatterRocks } from './landscape.js'; scene.add(scatterRocks({terrain, count:250, seed:9, minSize:0.1, maxSize:0.85, density:(x,z)=>Math.abs(x)>2 ? 0.8 : 0.03}))",
+    "scale": "Sizes are nominal radii in meters; density ranges from zero to one"
+  },
+  {
+    "id": "plaster",
+    "kind": "procedural",
+    "label": "细颗粒灰泥 / plaster material",
+    "use": "import { plaster } from './materials.js'; const mat = plaster({color:'#e4ded2', relief:0.003, repeat:[8,4]})",
+    "scale": "Repeat specifies tiles along U and V. Grains affect surface normals and roughness."
+  },
+  {
+    "id": "fabric",
+    "kind": "procedural",
+    "label": "编织布料 / woven fabric material",
+    "use": "import { wovenFabric } from './materials.js'; const mat = wovenFabric({color:'#b2a894', repeat:[8,8]})",
+    "scale": "Repeat specifies tiles along U and V. A tile contains 16 weave periods."
   }
 ]

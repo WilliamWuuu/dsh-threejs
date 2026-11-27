@@ -2,9 +2,10 @@ import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { readScene } from './workspace.js'
 import { inspect } from './browser.js'
+import { shotFilename } from './preview.js'
 
-const [command, dir='examples/bedroom', mode] = process.argv.slice(2)
-if (!['build','preview','check'].includes(command)) throw new Error('Usage: node src/cli.js build|preview|check <scene-directory> [procedural|assets]')
+const [command, dir='examples/bedroom', mode, previewPass] = process.argv.slice(2)
+if (!['build','preview','check'].includes(command)) throw new Error('Usage: node src/cli.js build|preview|check <scene-directory> [procedural|assets] [beauty|clay|both]')
 const filePath = name => path.join(dir,name)
 const io = {
   async exists(name) {
@@ -35,8 +36,8 @@ if (files) {
   console.log(path.join(out,'index.html'))
 }
 if (command !== 'build') {
-  const {shots,...result} = await inspect({html,files,plan,preview:command==='preview',config:{executablePath:process.env.CHROME_PATH}})
-  for (const shot of shots) await writeFile(path.join(out,shot.id+'.png'),shot.data)
+  const {shots,...result} = await inspect({html,files,plan,preview:command==='preview',previewPass,config:{executablePath:process.env.CHROME_PATH}})
+  for (const shot of shots) await writeFile(path.join(out,shotFilename(shot)),shot.data)
   const report = {...result,revision,mode:plan.mode,views:shots.map(({data,...view})=>view)}
   await writeFile(path.join(out,command+'.json'),JSON.stringify(report,null,2))
   console.log(JSON.stringify(report,null,2))

@@ -1,0 +1,105 @@
+export const previewPasses = ['beauty', 'clay', 'both']
+
+export const shotFilename = ({id, pass}) => pass === 'clay' ? id + '.clay.png' : id + '.png'
+
+// This function runs inside the preview browser. Its return value is kept as a
+// handle so the same objects can be restored after taking the screenshot.
+function applyClayPreview() {
+  const state = window.__dshRenderState
+  if (!state) throw new Error('Clay preview needs a Three.js scene, camera and renderer.')
+  const {scene, camera, renderer, THREE: T} = state
+  const saved = []
+  const materials = new Map()
+  const lights = []
+  function set(target, key, value) {
+    saved.push([target, key, target[key]])
+    target[key] = value
+  }
+  function restore() {
+    scene.remove(...lights)
+    for (const [target, key, value] of saved.reverse()) target[key] = value
+    for (const material of materials.values()) material.dispose()
+    renderer.render(scene, camera)
+  }
+  function clayMaterial(original, object) {
+    const kind = object.isMesh ? 'mesh' : object.isSprite ? 'sprite' : object.isPoints ? 'points' : 'line'
+    const key = original.uuid + kind
+    if (materials.has(key)) return materials.get(key)
+    const clay = kind === 'mesh' ? new T.MeshStandardMaterial({roughness: 1}) :
+      kind === 'sprite' ? new T.SpriteMaterial() :
+      kind === 'points' ? new T.PointsMaterial() : new T.LineBasicMaterial()
+    clay.color.setHex(0xbcbcbc)
+    for (const prop of ['side','visible','opacity','transparent','alphaTest','alphaMap','depthWrite','depthTest',
+      'polygonOffset','polygonOffsetFactor','polygonOffsetUnits','flatShading','wireframe','size','sizeAttenuation',
+      'rotation','displacementMap','displacementScale','displacementBias']) {
+      if (prop in original && prop in clay) clay[prop] = original[prop]
+    }
+    // Keep cutout silhouettes (foliage, decals) without importing their color.
+    if (original.map && (original.alphaTest > 0 || original.transparent) && 'map' in clay) {
+      clay.map = original.map
+      const chunk = kind === 'points' ? 'map_particle_fragment' : 'map_fragment'
+      clay.onBeforeCompile = shader => {
+        const include = '#include <' + chunk + '>'
+        shader.fragmentShader = shader.fragmentShader.replace(include,
+          'vec3 clayBase = diffuseColor.rgb;\n' + include + '\ndiffuseColor.rgb = clayBase;')
+      }
+    }
+    materials.set(key, clay)
+    return clay
+  }
+  try {
+    set(scene, 'background', new T.Color(0x858585))
+    set(scene, 'environment', null)
+    set(scene, 'fog', null)
+    set(scene, 'overrideMaterial', null)
+    set(renderer, 'toneMappingExposure', 1)
+    scene.traverseVisible(object => {
+      if (object.isLight) set(object, 'intensity', 0)
+      if (!object.material || !(object.isMesh || object.isLine || object.isPoints || object.isSprite)) return
+      const original = object.material
+      const white = Array.isArray(original) ? original.map(m => clayMaterial(m, object)) : clayMaterial(original, object)
+      set(object, 'material', white)
+      if (object.isInstancedMesh && object.instanceColor) set(object, 'instanceColor', null)
+    })
+    const fill = new T.HemisphereLight(0xffffff, 0x888888, 1.3)
+    const key = new T.DirectionalLight(0xffffff, 2.2)
+    key.position.set(-0.6, 0.85, 1).applyQuaternion(camera.getWorldQuaternion(new T.Quaternion()))
+    lights.push(fill, key)
+    scene.add(...lights)
+    renderer.render(scene, camera)
+    return restore
+  } catch (error) {
+    restore()
+    throw error
+  }
+}
+
+function readRenderStats() {
+  const info = window.__dshRenderState?.renderer?.info.render
+  if (!info) return undefined
+  return {draws:info.calls, triangles:info.triangles, points:info.points, lines:info.lines}
+}
+
+export async function captureViews(page, plan, previewPass = 'beauty', timeout) {
+  if (!previewPasses.includes(previewPass)) throw new Error('previewPass must be beauty, clay or both')
+  await page.addStyleTag({content:'header, footer {display:none!important}'})
+  const passes = previewPass === 'both' ? ['beauty','clay'] : [previewPass]
+  const shots = []
+  for (const {id,eye,target} of plan.views) {
+    await page.evaluate(id => window.studio.view(id), id)
+    for (const pass of passes) {
+      const restore = pass === 'clay' ? await page.evaluateHandle(applyClayPreview) : null
+      try {
+        const renderStats = await page.evaluate(readRenderStats)
+        const data = await page.screenshot({type:'png', timeout})
+        shots.push({id, eye, target, pass, renderStats, data})
+      } finally {
+        if (restore) {
+          try { await restore.evaluate(fn => fn()) }
+          finally { await restore.dispose() }
+        }
+      }
+    }
+  }
+  return shots
+}

@@ -1,15 +1,23 @@
 import { projectRoute } from './project-route.js'
 import { chromium } from 'playwright-core'
+import { captureRenderer, inspectGround, inspectSky } from './spatial.js'
+import { captureViews } from './preview.js'
 
 async function check(page, plan) {
-  const issues = await page.evaluate(() => [...studio.geometryIssues(), ...studio.walkRoute()])
+  const issues = await page.evaluate(hasRoute => [...studio.geometryIssues(), ...(hasRoute ? studio.walkRoute() : [])],plan.route.length > 0)
+  const spatial = await page.evaluate(inspectGround,plan)
+  issues.push(...spatial.issues)
+  for (const {id} of plan.views) {
+    const clipping = await page.evaluate(inspectSky,id)
+    if (clipping) issues.push(clipping)
+  }
   return {issues, checked:{
     objects:plan.objects.length, supports:plan.objects.filter(o=>o.supportedBy).length,
-    route:plan.route
+    route:plan.route, ground:spatial.ground
   }}
 }
 // Serve a bounded project snapshot or a legacy standalone document to a fresh browser.
-export async function inspect({html, files, plan, preview, config = {}, signal}) {
+export async function inspect({html, files, plan, preview, previewPass='beauty', config = {}, signal}) {
   signal?.throwIfAborted()
   const timeout = config.timeoutMs ?? 45000
   const deadline = AbortSignal.timeout(timeout)
@@ -46,16 +54,13 @@ export async function inspect({html, files, plan, preview, config = {}, signal})
     await page.waitForFunction(() => window.studio || document.querySelector('#err')?.textContent, null, {timeout})
     const error = await page.locator('#err').textContent()
     if (error) record(error)
-    const shots = []
+    let shots = []
     let checks = {}
     if (!errors.length) {
-      if (preview) {
-        await page.addStyleTag({content:'header, footer {display:none!important}'})
-        for (const {id,eye,target} of plan.views) {
-          await page.evaluate(id=>studio.view(id),id)
-          shots.push({id,eye,target,data:await page.screenshot({type:'png', timeout})})
-        }
-      } else checks = await check(page,plan)
+      await page.evaluate(captureRenderer,plan.views[0].id)
+      if (preview) shots = await captureViews(page,plan,previewPass,timeout)
+      else if (await page.evaluate(()=>!!window.__dshRenderState)) checks = await check(page,plan)
+      else record('Cannot inspect geometry: the viewer did not expose a rendered Three.js scene.')
     }
     return {ok:!errors.length && !checks.issues?.length, errors, ...checks, shots}
   } finally {

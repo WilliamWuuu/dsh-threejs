@@ -1,0 +1,12 @@
+{
+  "title": "场景草稿",
+  "sceneType": "general",
+  "mode": "procedural",
+  "room": [12, 6, 12],
+  "views": [
+    {"id": "overview", "label": "全景", "eye": [4, 2.6, 4], "target": [0, 0.5, 0]}
+  ],
+  "objects": [{"id": "ground"}],
+  "ground": {"surfaces": ["ground"]},
+  "route": [[0, 3], [0, 0]]
+}
