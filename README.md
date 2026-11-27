@@ -18,7 +18,7 @@ npm run dev
 
 ## 在 DSH 中使用
 
-插件清单锁定已联调的 DSH **0.2.2-rc.1**。工具运行在 DSH 主机上，需要该主机可启动 Google Chrome。安装依赖后，在使用的 Web 配置中加载本地仓库并重启 DSH。
+插件支持 DSH **0.2.2-rc.1** 和 **0.2.2-rc.5**。桌面版请在插件管理中安装本地目录，选择包含本插件 `package.json` 的项目根目录。工具运行在 DSH 主机上，需要该主机可启动 Google Chrome。安装依赖后，在使用的 Web 配置中加载本地仓库并重启 DSH。
 
 ```sh
 dsh --version
