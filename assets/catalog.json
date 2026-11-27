@@ -18,15 +18,12 @@
   },
   {
     "id": "nightstand",
-    "label": "带独立抽屉的床头柜 / nightstand drawer cabinet",
+    "label": "木制床头柜 / wooden nightstand",
     "kind": "procedural",
-    "use": "const n = kit.nightstand(); scene.add(n.body); n.front.name='handle'; n.pull.name='pull'; n.drawer.name='drawer'; interact('handle',n.toggle); interact('pull',n.toggle)",
-    "scale": "0.65 × 0.6425 × 0.56 m closed",
-    "orientation": "base center, Y up, drawers open toward +Z",
-    "support": "top face at local y=0.6425; name n.top for support checks",
-    "movableParts": [
-      "drawer: 0.27 m travel on +Z"
-    ]
+    "use": "const n = kit.nightstand(); scene.add(n.body); n.top.name = 'cabinet_top'",
+    "scale": "0.65 × 0.6425 × 0.56 m",
+    "orientation": "base center, Y up, drawer front faces +Z",
+    "support": "top face at local y=0.6425; name n.top for support checks"
   },
   {
     "id": "cup",
@@ -37,7 +34,6 @@
     "orientation": "base at origin, Y up, handle +X",
     "version": "1",
     "source": "public/models/cup.json (original fixed triangle mesh for this project)",
-    "license": "CC0-1.0",
-    "movableParts": []
+    "license": "CC0-1.0"
   }
 ]

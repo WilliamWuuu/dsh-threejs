@@ -12,7 +12,7 @@ function loadLibrary() {
     read(new URL(three)), read(new URL('three.core.js', three)),
     read(new URL(import.meta.resolve('three/addons/controls/OrbitControls.js'))),
     read(new URL(import.meta.resolve('three/addons/geometries/RoundedBoxGeometry.js'))),
-    local('../examples/bedroom/viewer.js'), local('../examples/bedroom/kit.js'), local('../viewer/runtime.js'), local('../viewer/frame.html'), read(new URL('../LICENSE',three))
+    local('../examples/bedroom/viewer.js'), local('../examples/bedroom/kit.js'), local('../viewer/runtime.js'), local('../examples/bedroom/index.html'), read(new URL('../LICENSE',three))
   ])
 }
 export async function buildDocument(plan, source) {
@@ -32,7 +32,8 @@ export async function buildDocument(plan, source) {
   }
   const scripts = '<!-- Three.js and addons\n' + threeLicense + '\n-->\n' + '<script type="importmap">' + JSON.stringify({imports}) + '</script>\n' +
     '<script type="module">import("runtime").catch(error => fail(error.message))</script>'
-  const html = frame.replace('<!-- MODULES -->', () => scripts)
+  const html = frame.replace('<title>', `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">\n<title>`)
+    .replace('<script type="module" src="./main.js"></script>', () => scripts)
   const revision = createHash('sha256').update(html).digest('hex')
   return { html, revision }
 }

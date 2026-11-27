@@ -19,7 +19,9 @@ test('the registered catalog filters fixed assets and supplies an editable scene
   assert.equal(tools.size,4)
   const exec = {signal:new AbortController().signal}
   const run = mode=>tools.get('scene_catalog').execute({mode, query:'cup'},exec)
-  assert.equal((await run('procedural')).entries.length,0)
+  const catalog = await run('procedural')
+  assert.equal(catalog.entries.length,0)
+  assert.equal('interactions' in catalog.examplePlan,false)
   assert.equal((await run('assets')).entries[0].license,'CC0-1.0')
   await assert.rejects(tools.get('scene_check').execute({directory:'../other'},exec),/relative/)
 })
@@ -28,26 +30,41 @@ test('each content hash identifies mode, plan and source; unresolved references 
   assert.equal(revision,(await buildDocument(plan,source)).revision)
   assert.notEqual(revision,(await buildDocument(plan,source+'\n')).revision)
   assert.notEqual(revision,(await buildDocument({...plan,mode:'assets'},source)).revision)
-  await assert.rejects(buildDocument({...plan,objects:[]},source),/reference/)
+  await assert.rejects(buildDocument({...plan,objects:[{id:'lamp',supportedBy:'missing_top'}]},source),/invalid support/)
 })
 for (const mode of ['procedural','assets']) {
-  test(mode + ' bedroom renders, supports its furnishings and responds to actual clicks',async()=>{
+  test(mode + ' bedroom renders, supports its furnishings and has a clear route',async()=>{
     const report = await render({...plan,mode},source)
+    assert.deepEqual(report.checked.route,plan.route)
+    assert.equal(report.checked.supports,2)
     assert.equal(report.ok,true,JSON.stringify(report))
-    assert.deepEqual(report.interactions[0].samples,[[2],[0],[2]])
-    const drawer = report.interactions[1].samples
-    assert.ok(Math.abs(drawer[1][2]-drawer[0][2]-.27)<1e-5)
-    assert.deepEqual(drawer[2],drawer[0])
   })
 }
-test('a floating lamp, blocked walk and dead switch produce actionable object IDs',async()=>{
+test('a floating lamp and blocked walk produce actionable object IDs',async()=>{
   const broken = source.replace('0,.6425,0,cabinet','0,.7025,0,cabinet')
-    .replace('bulb.intensity=bulb.intensity ? 0 : 2','bulb.intensity=2')
   const report = await render({...plan,route:[[1.68,2.76],[-1.22,-1.03]]},broken)
   assert.equal(report.ok,false)
   assert.ok(report.issues.some(i=>i.object==='lamp' && i.kind==='support' && Math.abs(i.gapMeters-.06)<.001))
   assert.ok(report.issues.some(i=>i.object==='bed' && i.kind==='route'))
-  assert.ok(report.issues.some(i=>i.id==='switch_lamp' && i.reason==='no_reversible_effect'))
+})
+test('older furniture and registrations still render as a static scene',async()=>{
+  const ids = ['nightstand','drawer','front','pull']
+  const legacyPlan = {...plan, objects:ids.map(id=>({id})),
+    interactions:[{id:'open_drawer',view:'bedside',object:'front',probe:'drawer',kind:'slide'}]}
+  const legacyScene = `
+    export function buildScene({ scene, kit, interact }) {
+      const n = kit.nightstand()
+      n.body.name = 'nightstand'
+      n.drawer.name = 'drawer'
+      n.front.name = 'front'
+      n.pull.name = 'pull'
+      interact('front', n.toggle)
+      scene.add(n.body)
+    }`
+  const report = await render(legacyPlan,legacyScene)
+  assert.equal(report.ok,true,JSON.stringify(report))
+  assert.deepEqual(report.checked,{objects:4,supports:0,route:plan.route})
+  assert.equal('interactions' in report,false)
 })
 test('a scene JS error is returned to the author',async()=>{
   const result=await render(plan,'export function buildScene(){ throw new Error("missing bed geometry") }',true)

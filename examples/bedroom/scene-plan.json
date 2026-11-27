@@ -10,11 +10,7 @@
   "objects":[
     {"id":"bed","solid":true},{"id":"nightstand","solid":true},{"id":"desk","solid":true},
     {"id":"stool","solid":true},{"id":"dresser","solid":true},{"id":"cabinet_top"},{"id":"lamp","supportedBy":"cabinet_top"},
-    {"id":"bulb"},{"id":"drawer"},{"id":"drawer_front"},{"id":"cup","supportedBy":"desk_top"},{"id":"desk_top"}
+    {"id":"cup","supportedBy":"desk_top"},{"id":"desk_top"}
   ],
-  "route":[[1.68,2.76],[0.8,1.52],[0.76,-1.05],[1.1,-2.08]],
-  "interactions":[
-    {"id":"switch_lamp","object":"lamp","view":"bedside","kind":"light","probe":"bulb"},
-    {"id":"open_drawer","object":"drawer_front","view":"bedside","kind":"slide","probe":"drawer"}
-  ]
+  "route":[[1.68,2.76],[0.8,1.52],[0.76,-1.05],[1.1,-2.08]]
 }

@@ -1,5 +1,5 @@
 // Coordinates in meters. Positive Z faces the door, Y is up.
-export function buildScene({ THREE: T, scene, kit, plan, interact }) {
+export function buildScene({ THREE: T, scene, kit, plan }) {
   scene.background = new T.Color('#c9c2ae')
   const material = (color, roughness = .78) => new T.MeshStandardMaterial({color, roughness})
   const oak = kit.wood('#a47753'), walnut = kit.wood('#704b35'), lightOak = kit.wood('#bb966e')
@@ -120,20 +120,14 @@ export function buildScene({ THREE: T, scene, kit, plan, interact }) {
   const furniture = kit.nightstand()
   const cabinet = put(furniture.body,scene,.12,0,-2.0,'nightstand')
   furniture.top.name='cabinet_top'
-  furniture.drawer.name='drawer'
-  furniture.front.name='drawer_front'
-  furniture.pull.name='drawer_pull'
-  interact('drawer_front',furniture.toggle)
-  interact('drawer_pull',furniture.toggle)
   const lamp=group('lamp',0,.6425,0,cabinet)
   cone(lamp,0,.023,0,.11,.12,.046,brass)
   cone(lamp,0,.16,0,.018,.022,.25,brass)
   const shade=material('#e3b987')
   cone(lamp,0,.34,0,.105,.18,.21,shade)
-  const bulb=put(new T.PointLight('#ffbd79',2,3.3),lamp,0,.28,.085,'bulb')
-  const glow=()=>{ shade.emissive.setHex(bulb.intensity ? 0xefad60 : 0);shade.emissiveIntensity=.48 }
-  glow()
-  interact('lamp',()=>{bulb.intensity=bulb.intensity ? 0 : 2;glow()})
+  put(new T.PointLight('#ffbd79',2,3.3),lamp,0,.28,.085)
+  shade.emissive.setHex(0xefad60)
+  shade.emissiveIntensity=.48
 
   const desk=group('desk',1.52,0,-2.77)
   soft(desk,0,.775,0,1.60,.07,.67,.025,lightOak,'desk_top')

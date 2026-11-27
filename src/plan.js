@@ -28,10 +28,5 @@ export function validatePlan(plan) {
     if (obj.solid !== undefined && typeof obj.solid !== 'boolean') fail('solid must be boolean on ' + obj.id)
   }
   if (!Array.isArray(plan.route) || plan.route.length < 2 || plan.route.length > 64 || !plan.route.every(p => vector(p, 2))) fail('route needs 2 to 64 [x,z] waypoints')
-  ids(plan.interactions, 'interactions')
-  for (const a of plan.interactions) {
-    if (!views.has(a.view) || !objects.has(a.object) || !objects.has(a.probe)) fail('unknown interaction reference on ' + a.id)
-    if (!['light', 'slide'].includes(a.kind)) fail('unknown interaction kind on ' + a.id)
-  }
   return plan
 }

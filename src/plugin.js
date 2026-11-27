@@ -23,10 +23,10 @@ const local = file => readFile(new URL(file,import.meta.url),'utf8')
 const catalog = JSON.parse(await local('../assets/catalog.json'))
 const example = JSON.parse(await local('../examples/bedroom/scene-plan.json'))
 const contract = [
-  'Call scene_init(directory, mode) to create the standalone Three.js + Vite project, then edit its scene-plan.json and scene.js using DSH write/edit. Start with a layout in meters, then materials, then interactions.',
+  'Call scene_init(directory, mode) to create the standalone Three.js + Vite project, then edit its scene-plan.json and scene.js using DSH write/edit. Start with a layout in meters, place the major forms and plan a clear walking route before adding materials and light.',
   'Use the examplePlan structure. room=[width,height,depth], origin=floor center, Y up. Each named object must have a unique Object3D.name; supportedBy names its support surface. solid enables walking collisions.',
-  'scene.js exports buildScene({THREE,scene,kit,plan,interact}). Add your meshes and lights to scene. Register interact(objectName, callback) for a reversible pointer action.',
-  'views have id, eye, target and optional label; route is [x,z] waypoints. Interaction kind light measures a named light intensity; slide measures world position. Declare a camera with line of sight to the clickable object.',
+  'scene.js exports buildScene({THREE,scene,kit,plan}). Add your meshes and lights to scene.',
+  'views have id, eye, target and optional label; route is [x,z] waypoints. Plan views that show the layout, the walking route and details.',
   'Use standard three and three/addons/... imports. Load public/models or public/textures from /models or /textures. index.html loads main.js, and npm ci plus npm run dev runs the project independently. kit.asset is available only in assets mode. Call scene_preview then scene_check; edit reported object IDs and repeat with the same views.'
 ]
 export function apply(ctx, config) {
@@ -60,14 +60,14 @@ export function apply(ctx, config) {
       name: preview ? 'scene_preview' : 'scene_check',
       description: preview
         ? 'Open the project index.html, render fixed-camera PNGs and return its directory, runtime errors and a content hash. Older two-file scenes return standalone HTML. Paths are on the DSH host.'
-        : 'Run the scene in Chrome. Measure object support, walk the planned route with collisions, click declared objects twice and measure the reversible light/slide effect. Fix issues by object ID.',
+        : 'Run the scene in Chrome. Measure object support, check the planned walking route for obstructions. Fix issues by object ID.',
       parameters:{
         directory:{...str,required:true,description:'Scene folder relative to session cwd, e.g. my-room'},
         ...(preview ? {includeImages:{type:'boolean',description:'Attach image blocks for a vision-capable model. Default returns text and saved references.'}} : {})
       },
       output:{
         schema:shape({ok:{type:'boolean'},mode,revision:str,errors:array(str),
-          ...(preview ? {views:array(object),html:object,projectDirectory:str} : {issues:array(object),interactions:array(object),checked:object})}),
+          ...(preview ? {views:array(object),html:object,projectDirectory:str} : {issues:array(object),checked:object})}),
         render(args,value) {
           const blocks = text(args,value)
           if (args.includeImages && value.views) for (const view of value.views) blocks.push({type:'image',attachment:view.image})

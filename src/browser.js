@@ -1,48 +1,11 @@
 import { projectRoute } from './project-route.js'
 import { chromium } from 'playwright-core'
 
-const distance = (a,b) => Math.hypot(...a.map((n,i)=>n-b[i]))
 async function check(page, plan) {
   const issues = await page.evaluate(() => [...studio.geometryIssues(), ...studio.walkRoute()])
-  const interactions = []
-  for (const action of plan.interactions) {
-    await page.evaluate(id=>studio.view(id), action.view)
-    const read = () => page.evaluate(a=>studio.measure(a), action)
-    const baseline = await read()
-    const samples = [baseline]
-    const initialFrame = await page.evaluate(()=>studio.frameSample())
-    const changedPixels = []
-    let reason
-    for (let i=0; i<2; i++) {
-      const at = await page.evaluate(id=>studio.aim(id), action.object)
-      if (!at || !baseline) { reason = 'target_hidden_or_probe_missing'; break }
-      await page.mouse.click(...at)
-      // Allow animated mechanisms a short settling interval; immediate toggles also work.
-      try {
-        await page.waitForFunction(({action, baseline, undo}) => {
-          const v = studio.measure(action)
-          if (!v) return false
-          const delta = Math.hypot(...v.map((n,j)=>n-baseline[j]))
-          return undo ? delta < .005 : delta >= (action.kind === 'slide' ? .02 : .01)
-        }, {action, baseline, undo:i === 1}, {timeout:1200})
-      } catch (e) { if (e.name !== 'TimeoutError') throw e }
-      samples.push(await read())
-      const frame = await page.evaluate(()=>studio.frameSample())
-      let changed = 0
-      for (let p=0; p<frame.length; p+=4) {
-        if (Math.max(...[0,1,2].map(c=>Math.abs(frame[p+c]-initialFrame[p+c]))) >= 5) changed++
-      }
-      changedPixels.push(changed)
-    }
-    if (!reason && (distance(samples[0],samples[1]) < (action.kind === 'slide' ? .02 : .01) ||
-        distance(samples[0],samples[2]) > .005)) reason = 'no_reversible_effect'
-    if (!reason && changedPixels[0] < 3) reason = 'no_visible_effect'
-    if (reason) issues.push({kind:'interaction', id:action.id, object:action.object, view:action.view, reason})
-    interactions.push({id:action.id, passed:!reason, samples, changedPixels})
-  }
-  return {issues, interactions, checked:{
+  return {issues, checked:{
     objects:plan.objects.length, supports:plan.objects.filter(o=>o.supportedBy).length,
-    route:plan.route, interactions:plan.interactions.length
+    route:plan.route
   }}
 }
 // Serve a bounded project snapshot or a legacy standalone document to a fresh browser.
@@ -87,7 +50,6 @@ export async function inspect({html, files, plan, preview, config = {}, signal})
     let checks = {}
     if (!errors.length) {
       if (preview) {
-        await page.locator('header,footer').evaluateAll(nodes=>nodes.forEach(node=>node.hidden=true))
         await page.addStyleTag({content:'header, footer {display:none!important}'})
         for (const {id,eye,target} of plan.views) {
           await page.evaluate(id=>studio.view(id),id)
