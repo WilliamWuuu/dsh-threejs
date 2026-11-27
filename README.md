@@ -47,10 +47,37 @@ dsh --profile web
 |---|---|---|
 | `scene_init` | `directory`、`mode`，可选 `sceneType` | 建立独立 Vite 项目。重复调用会采用已保存的场景类型，补齐缺失文件并保留已有编辑 |
 | `scene_catalog` | `mode`，可选 `sceneType`、`query`、`includeExample` | 按类型浏览组件，或按关键词跨类型查询。返回所选类型的示例计划，可附上对应 JS |
+| `scene_asset_search` | 英文 `query`，可选 `kind`（`material` 或 `model`）、`limit`、`includeImages` | 检索 Poly Haven，返回候选图、标签、实物尺寸（如有），以及可导入的规格和字节数 |
+| `scene_asset_import` | `directory`、搜索得到的 `id`，可选 `resolution`（默认 `1k`，也支持 `2k`） | 将整套材质或家具保存到素材模式项目，返回本地路径、来源、许可、校验值和复用状态 |
 | `scene_preview` | `directory`，可选 `previewPass`、`includeImages` | `beauty` 为原场景，`clay` 为中性光照灰模，`both` 为同机位配对图。每张带机位、类型及可取得的绘制次数、三角形数 |
 | `scene_check` | 同一个 `directory` | 物件支撑、障碍、真实地表采样、坡度、接触误差以及机位天空远端裁切 |
 
 文本模型使用默认的文字结果。对支持图像输入的模型，可以显式设置 `includeImages: true` 以接收截图。插件自身不调用模型 API。
+
+## 在房间里使用联网素材
+
+> 请用 assets 模式和 interior 起点做一间阅读室。搜索 Poly Haven 的木地板、灰泥墙面和扶手椅，按房间风格从候选结果中挑选并导入。按实物尺寸铺贴地板和墙面，把椅子安装到地板上。用同机位材质图和灰模图检查效果，再用 scene_check 验证接触和行走路线。
+
+在 DSH 中可用简短的英文词组搜索，例如 `wood floor` 或 `arm chair`。模型可查看 `includeImages` 返回的候选图，按色调、纹理和用途选材。选择列有可用规格的结果。每套原始下载最多 20 MiB，整个项目预览上限为 128 MiB。搜索和首次导入需要 DSH 主机能连接 Poly Haven。工具会校验完整下载并将资源一次写入项目，同一 ID 和分辨率的后续导入会校验并复用本地副本。材质和 glTF 的依赖随项目一起保存。素材来自 Poly Haven，许可为 CC0。[Powered by Poly Haven](https://polyhaven.com/our-api) · [素材许可](https://polyhaven.com/license)
+
+下面是把素材应用到已有房间的写法。将示例路径换成导入工具返回的 `path`。在 `scene.js` 顶部导入加载函数，在 `async buildScene` 中设置地板的材质并加入椅子。
+
+```js
+import {loadMaterial, loadModel} from './external-assets.js'
+
+// 在 async buildScene 中，floor 是已加入场景的具名地板网格。
+floor.material = await loadMaterial('/assets/polyhaven/wood_floor/1k.json', {
+  surfaceMeters: [plan.room[0], plan.room[2]]
+})
+const chair = await loadModel('/assets/polyhaven/ArmChair_01/1k.json', {
+  name: 'reading_chair', floorContacts: true
+})
+scene.add(chair)
+```
+
+`surfaceMeters` 是 UV 从 0 到 1 在当前表面覆盖的宽和高（米）。加载器按素材的物理尺寸重复贴图，并分别处理颜色、粗糙度和 OpenGL 法线。素材缺少尺寸时显式传入 `tileMeters: [宽, 高]`。默认保留模型原始米制比例，可用 `heightMeters` 指定实际摆放高度。
+
+把 `{"id":"reading_chair","solid":true,"mount":{"on":"floor","at":[-1,-2],"turn":25}}` 加入计划的 `objects`。`floorContacts` 适用于直立且底部四周应接触支撑面的刚性家具，取本地底座四个区域中各自最低的实际网格顶点。检查报告会给出各采样点对支撑面的间隙。这种采样不能区分同一区域内的多只脚。特殊支座可手动标注接触件。已有 0.5 项目使用此选项前需把新版起点的 `mounts.js` 合并到项目中。
 
 ## 编写场景
 
@@ -64,10 +91,12 @@ my-room/
 ├── kit.js              # 可复用的建模组件
 ├── landscape.js        # createTerrain 和 scatterRocks
 ├── materials.js        # plaster 和 wovenFabric
+├── external-assets.js  # 素材模式下加载本地材质与模型
 ├── package.json        # three、vite 和 dev/build/preview 命令
 ├── package-lock.json   # npm ci 使用的锁文件
 └── public/             # scene_init 在素材模式下生成
-    └── models/         # cup.json 和授权说明
+    ├── models/         # cup.json 和授权说明
+    └── assets/polyhaven/   # 导入后出现，内含资源和来源记录
 ```
 
 素材的网页路径省略 `public` 前缀。例如文件 `public/models/cup.json` 对应 `/models/cup.json`。需要纹理时可以添加 `public/textures/`。
@@ -75,7 +104,7 @@ my-room/
 `scene-plan.json` 定义 `mode`、场景范围（宽、高、深）、相机、物体 ID、支撑关系、二维行走路线。坐标原点在地板中心，Y 轴向上。`scene.js` 导出 `buildScene({ THREE, scene, kit, plan })`。把生成的对象加入场景，在 `Object3D.name` 上写入计划使用的唯一 ID。可直接参考 [卧室计划](examples/bedroom/scene-plan.json) 和 [卧室源码](examples/bedroom/scene.js)。
 
 - **纯代码模式**使用 `procedural`。可自由编写几何和程序纹理，也可调用 `kit.wood`、`kit.panel`、`kit.nightstand`。
-- **单件素材模式**使用 `assets`。在相同工具上增加 `kit.asset('cup')`，加载版本 1 的独立陶瓷杯网格。单件素材的来源、授权、尺寸、原点和朝向记录在 [目录](assets/catalog.json) 中。示例用同一份 JS 切换杯子，便于比较。
+- **素材模式**使用 `assets`，支持导入外部材质与模型，也提供 `kit.asset('cup')`，加载版本 1 的独立陶瓷杯网格。单件素材的来源、授权、尺寸、原点和朝向记录在 [目录](assets/catalog.json) 中。示例用同一份 JS 切换杯子，便于比较。
 - 场景使用标准 `three` 和 `three/addons/...` 导入。DSH 直接读取根目录中的 JS、CSS、`src/` 和 `public/`，在隔离浏览器中打开项目的 `index.html`。模板用原生 ES 模块，两种预览共用源码。在独立项目里增加的 Vite 专用转换或第三方 npm 包，需要用 Vite 验证。
 - 旧版目录只有 `scene.js` 和 `scene-plan.json` 时，仍可预览和导出单文件 HTML。旧计划中的交互声明会被忽略，检查报告只包含空间结果。要补齐 Vite 文件，在原目录调用相同模式的 `scene_init`。旧代码若使用 `three/orbit` 或 `three/rounded`，请把导入改为 `three/addons/controls/OrbitControls.js` 或 `three/addons/geometries/RoundedBoxGeometry.js`。
 

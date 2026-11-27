@@ -1,5 +1,7 @@
 // Also instantiated by the host inspector against the scene actually rendered.
 // Keep dependencies inside this factory so old project viewers can be inspected.
+export const supportsVertexContacts = true
+
 export function createMounting(T) {
   const axes = {top:[0,1,0], bottom:[0,-1,0], front:[0,0,1], back:[0,0,-1], right:[1,0,0], left:[-1,0,0]}
   const opposite = {bottom:'top', top:'bottom', back:'front', front:'back', left:'right', right:'left'}
@@ -43,6 +45,9 @@ export function createMounting(T) {
     function visit(node) {
       if (!node.visible || (node !== root && independent.has(node))) return
       if (node.isMesh && node.userData.mountContact) parts.push({mesh:node, label:node.userData.mountContact})
+      if (node.isMesh && Array.isArray(node.userData.mountVertices)) {
+        for (const {label,vertex} of node.userData.mountVertices) parts.push({mesh:node,label,vertex})
+      }
       for (const child of node.children) visit(child)
     }
     visit(root)
@@ -61,13 +66,18 @@ export function createMounting(T) {
     for (let node=o; node; node=node.parent) if (!node.visible) return false
     return (Array.isArray(o.material) ? o.material : [o.material]).some(m=>m?.visible)
   }
-  function contactPosition(mesh,n) {
+  function contactPosition(mesh,n,vertex) {
     if (!usableMesh(mesh)) return undefined
+    if (vertex !== undefined) {
+      const positions = mesh.geometry.attributes.position
+      if (!Number.isInteger(vertex) || vertex<0 || vertex>=positions.count) return undefined
+      return mesh.localToWorld(new T.Vector3().fromBufferAttribute(positions,vertex))
+    }
     return hit(mesh,bounds(mesh).getCenter(new T.Vector3()),n.clone().negate())
   }
   function measure(parts,object,on,n,sample) {
-    return parts.map(({mesh,label})=>{
-      const point = contactPosition(mesh,n)
+    return parts.map(({mesh,label,vertex})=>{
+      const point = contactPosition(mesh,n,vertex)
       const surface = point && sample(point)
       const gap = surface ? point.clone().sub(surface).dot(n) : null
       return {object,contact:label,on,gapMeters:gap===null ? null : +gap.toFixed(5)}

@@ -25,10 +25,10 @@ export async function sceneDirectory(ctx, exec, directory) {
       // The DSH directory provider may resolve links. Keep traversal inside
       // the scene and skip directory symlinks rather than following cycles.
       const result = []
-      for (const {name,type} of entries) {
+      for (const {name,type,size} of entries) {
         if (name.startsWith('.') || ['node_modules','dist'].includes(name)) continue
         if (type === 'directory' && (await ctx.fs.lstat(path.join(directory,folder,name),{cwd},signal))?.type === 'symlink') continue
-        result.push({name,type})
+        result.push({name,type,size})
       }
       return result
     },

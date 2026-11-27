@@ -21,6 +21,7 @@ export async function starterPlan(mode, sceneType) {
 export async function starterFiles(mode, sceneType = 'general') {
   const files = new Map()
   const companions = sceneType ? ['materials.js','landscape.js'] : []
+  if (mode === 'assets') companions.push('external-assets.js')
   for (const name of [...entryFiles, ...companions, ...(mode === 'assets' ? assetFiles : [])]) {
     const base = companions.includes(name) ? shared : runtimeFiles
     let content = sceneType && (name==='scene.js' || name==='scene-plan.json')
@@ -32,26 +33,26 @@ export async function starterFiles(mode, sceneType = 'general') {
   return files
 }
 
-// Read a portable source tree through the caller's filesystem. Ignore installs,
-// compiled output and unrelated workspace files even if the scene is at cwd.
+// Include the same files in the preview budget and its revision hash.
+export const projectSizeLimit = 128*1024*1024
+export async function* projectEntries(io,folder='') {
+  for (const entry of await io.list(folder)) {
+    if (entry.name.startsWith('.') || ['dist','node_modules'].includes(entry.name)) continue
+    const name = folder ? folder+'/'+entry.name : entry.name
+    if (entry.type === 'directory' && (folder || ['src','public'].includes(name))) yield* projectEntries(io,name)
+    if (entry.type === 'file' && (folder || entryFiles.includes(name) || /\.(?:m?js|css)$/.test(name))) yield {name,size:entry.size}
+  }
+}
+
 export async function loadProject(io, mode) {
   const files = new Map()
   let total = 0
-  async function add(name) {
+  for await (const {name} of projectEntries(io)) {
     const data = await io.read(name)
     total += data.length
-    if (total > 128*1024*1024) throw new Error('Scene project exceeds 128 MiB')
+    if (total > projectSizeLimit) throw new Error('Scene project exceeds 128 MiB')
     files.set(name,data)
   }
-  async function visit(folder) {
-    for (const entry of await io.list(folder)) {
-      if (entry.name.startsWith('.') || ['dist','node_modules'].includes(entry.name)) continue
-      const name = folder ? folder+'/'+entry.name : entry.name
-      if (entry.type === 'directory' && (folder || ['src','public'].includes(name))) await visit(name)
-      if (entry.type === 'file' && (folder || entryFiles.includes(name) || /\.(?:m?js|css)$/.test(name))) await add(name)
-    }
-  }
-  await visit('')
   return projectSnapshot(files,mode)
 }
 

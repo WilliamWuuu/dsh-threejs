@@ -20,7 +20,7 @@ async function render(plan,source,preview=false) {
 test('the registered catalog filters fixed assets and supplies an editable scene contract',async()=>{
   const tools = new Map()
   apply({effect(){},tools:{register(tool){ tools.set(tool.name,tool) }}},{})
-  assert.equal(tools.size,4)
+  assert.ok(tools.has('scene_asset_search') && tools.has('scene_asset_import'))
   const exec = {signal:new AbortController().signal}
   const run = mode=>tools.get('scene_catalog').execute({mode, query:'cup'},exec)
   const catalog = await run('procedural')

@@ -6,6 +6,7 @@ import { sceneDirectory, initScene, readScene } from './workspace.js'
 import { inspect } from './browser.js'
 import { modes, sceneTypes } from './plan.js'
 import { starterPlan, readStarter } from './project.js'
+import { polyHaven } from './polyhaven.js'
 import { previewPasses, shotFilename } from './preview.js'
 
 export const name = 'three-js-scenes'
@@ -32,6 +33,7 @@ const contract = [
   'Views have id, eye, target and optional label. Use wide, eye-level and detail views suited to the subject. Walking routes are [x,z] waypoints; use [] for a non-walkable composition.',
   'Use ground.surfaces for named walking meshes, ground.coverage for a required [minX,minZ,maxX,maxZ] area, and grounded:true on individual wheel/foot objects to check contact. Mark a sky dome with userData.sky=true. Set ground.maxSlopeDegrees and ground.contactTolerance (meters) to the intended use.',
   'For geometry review call scene_preview with previewPass=clay. Review silhouettes, scale and gaps, then use beauty for surface detail, repetition and lighting. Use includeImages=true for a vision-capable model. Run scene_check and compare the same views after editing; use its measurements for text-only feedback.',
+  'For realistic surfaces or furniture choose assets mode. Search Poly Haven via scene_asset_search using short English terms, inspect candidates and available variants, then scene_asset_import by ID. In async buildScene use loadMaterial(path,{surfaceMeters:[u,v]}) or loadModel(path,{name,floorContacts:true}) from ./external-assets.js. Set tileMeters if the source has no physical size. Use floorContacts for upright rigid furniture on a floor and register its mount in plan.objects. Inspect beauty and run scene_check after importing.',
   'Use standard three and three/addons/... imports. Load local public/models or public/textures from /models or /textures. Each scaffold includes materials.js and landscape.js. kit.asset is available in assets mode.'
 ]
 export function apply(ctx, config) {
@@ -59,6 +61,45 @@ export function apply(ctx, config) {
       const signal = AbortSignal.any([exec.signal,lifetime.signal])
       const io = await sceneDirectory(ctx,{...exec,signal},args.directory)
       return initScene(io,args.mode,args.sceneType)
+    }
+  }))
+
+  const provider = polyHaven()
+  const assetSignal = exec => AbortSignal.any([exec.signal,lifetime.signal,AbortSignal.timeout(90000)])
+  ctx.tools.register(defineTool({
+    name:'scene_asset_search', description:'Search Poly Haven for CC0 PBR materials or furniture models. Use concise English terms and choose a result with a listed variant.',
+    parameters:{query:{...str,required:true},kind:{type:'string',enum:['material','model']},limit:{type:'integer',description:'1 to 8 candidates, default 4'},includeImages:{type:'boolean',description:'Return candidate thumbnails as image attachments.'}},
+    output:{schema:shape({provider:str,results:array(object)}),render(args,value) {
+      const blocks = text(args,value)
+      for (const item of value.results) if (item.image) blocks.push({type:'image',attachment:item.image})
+      return blocks
+    }},
+    async execute(args,exec) {
+      const signal = assetSignal(exec)
+      const results = await provider.search(args,signal)
+      if (args.includeImages) for (const item of results) {
+        try {
+          const data = await provider.thumbnail(item,signal)
+          const mediaType = data.toString('ascii',8,12)==='WEBP' ? 'image/webp' : data[0]===0xff ? 'image/jpeg' : 'image/png'
+          item.image = await ctx.attachments.saveImage({data,mediaType,name:item.id+'.'+mediaType.split('/')[1]})
+        } catch (error) {
+          signal.throwIfAborted()
+          item.thumbnailError = error.message
+        }
+      }
+      return {provider:'Powered by Poly Haven',results}
+    }
+  }))
+  ctx.tools.register(defineTool({
+    name:'scene_asset_import', description:'Import a Poly Haven candidate into an initialized assets project. Returns a project-local path for loadMaterial/loadModel, source, license, dimensions and checksums. Reuses saved assets offline.',
+    parameters:{directory:{...str,required:true},id:{...str,required:true},resolution:{type:'string',enum:['1k','2k']}},
+    output:{schema:shape({path:str,asset:object,reused:{type:'boolean'}}),render:text},
+    async execute(args,exec) {
+      const signal = assetSignal(exec)
+      const io = await sceneDirectory(ctx,{...exec,signal},args.directory)
+      const result = await provider.importAsset(io,args,signal)
+      await io.create('external-assets.js',await local('../templates/shared/external-assets.js'))
+      return result
     }
   }))
 
