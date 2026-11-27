@@ -21,10 +21,11 @@ const object = {type:'object', additionalProperties:true}
 const array = items => ({type:'array', items})
 const shape = properties => ({type:'object', additionalProperties:false, properties})
 const mode = {type:'string', enum:modes}
-const sceneType = {type:'string',enum:sceneTypes,description:'Choose the starting environment independently of assets: general (neutral, default), interior (unfurnished shell), landscape (editable terrain).'}
+const sceneType = {type:'string',enum:sceneTypes,description:'Choose the starting environment independently of assets: general (neutral, default), interior (room with mounted furniture), landscape (editable terrain).'}
 const local = file => readFile(new URL(file,import.meta.url),'utf8')
 const catalog = JSON.parse(await local('../assets/catalog.json'))
 const contract = [
+  'Declare mount:{on:"surface_id",at:[u,v],turn:0} for installed objects. New viewers compute their poses from the actual target mesh; default top/bottom, meters and degrees. For wall mounts use face:"front",from:"back"; ceiling mounts use face:"bottom",from:"top". Mark each physical foot/base mesh once per component via kit.contact(mesh,"local_label"). Keep the support mesh named in plan.objects. Use placementRole:"foundation" for a fixed world reference or "free" for intentionally unattached objects. Check status and checked.placements for missing relations or individual contact gaps.',
   'Choose a sceneType that suits the request. Call scene_init with that type and the chosen asset mode. Edit scene-plan.json and scene.js using DSH write/edit. Block out major forms and design viewpoints for the subject in meters.',
   'Use the examplePlan structure. room=[width,height,depth], origin=floor center, Y up. Each named object must have a unique Object3D.name; supportedBy names its support surface. solid enables walking collisions.',
   'scene.js exports buildScene({THREE,scene,kit,plan}). Add your meshes and lights to scene.',
@@ -73,7 +74,7 @@ export function apply(ctx, config) {
       },
       output:{
         schema:shape({ok:{type:'boolean'},mode,revision:str,errors:array(str),
-          ...(preview ? {views:array(object),html:object,projectDirectory:str} : {issues:array(object),checked:object})}),
+          ...(preview ? {views:array(object),html:object,projectDirectory:str} : {status:str,issues:array(object),checked:object})}),
         render(args,value) {
           const blocks = text(args,value)
           if (args.includeImages && value.views) for (const view of value.views) blocks.push({type:'image',attachment:view.image})

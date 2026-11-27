@@ -8,7 +8,7 @@
     {"id":"trail","label":"谷底步道","eye":[2,2.1,6],"target":[-4,2,-12]},
     {"id":"detail","label":"近看岩层","eye":[6,1.3,-1],"target":[8,0.5,-4]}
   ],
-  "objects": [{"id":"terrain"}],
+  "objects": [{"id":"terrain","placementRole":"foundation"}],
   "ground": {"surfaces":["terrain"],"maxSlopeDegrees":35,"coverage":[-32,-36,32,36]},
   "route": [[-4,18],[0,7],[2,-2],[0,-12]]
 }

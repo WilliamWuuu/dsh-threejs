@@ -6,7 +6,7 @@
   "views": [
     {"id": "overview", "label": "全景", "eye": [4, 2.6, 4], "target": [0, 0.5, 0]}
   ],
-  "objects": [{"id": "ground"}],
+  "objects": [{"id":"ground","placementRole":"foundation"}],
   "ground": {"surfaces": ["ground"]},
   "route": [[0, 3], [0, 0]]
 }

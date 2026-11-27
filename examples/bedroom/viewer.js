@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createKit } from './kit.js'
+import { createMounting } from './mounts.js'
 
 export async function startViewer({ buildScene, plan, cup }) {
   const canvas = document.querySelector('canvas')
@@ -34,10 +35,13 @@ export async function startViewer({ buildScene, plan, cup }) {
       o.receiveShadow = true
     }
   })
+  const updateMounts = createMounting(T).bind(scene,plan,named)
+  updateMounts()
   scene.updateMatrixWorld(true)
   const bounds = obj => new T.Box3().setFromObject(obj, true)
   const point = new T.Vector3()
   function render() {
+    updateMounts()
     renderer.render(scene, camera)
   }
   function resize() {
@@ -135,5 +139,5 @@ export async function startViewer({ buildScene, plan, cup }) {
   window.addEventListener('resize', resize)
   resize()
   view(plan.views[0].id)
-  window.studio = { view, walkRoute, geometryIssues, getRenderState:() => ({THREE:T, scene, camera, renderer}) }
+  window.studio = { view, walkRoute, geometryIssues, updateMounts, getRenderState:() => ({THREE:T, scene, camera, renderer}) }
 }

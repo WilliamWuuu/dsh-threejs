@@ -5,7 +5,7 @@
 | `sceneType` | 生成起点 | 适用场景 |
 |---|---|---|
 | `general`（默认） | 中性地面和基础光照 | 展品、装置、自定义世界。非步行场景可以使用空路线 `[]` |
-| `interior` | 带窗洞、灰泥、日光的空房壳 | 展厅、工作室、居住空间 |
+| `interior` | 带窗洞和日光的房间，四脚桌和台灯由安装关系定位 | 展厅、工作室、居住空间 |
 | `landscape` | 可编辑的高度场、分层土石材质、实例化岩群、远中近三个机位 | 山谷、荒原、行星地表 |
 
 每种起点都支持 `procedural` 和 `assets`。两者控制可用素材，独立于场景类型。
@@ -91,6 +91,39 @@ node src/cli.js check examples/bedroom assets
 
 从插件根目录运行 `npm run demo` 会导出示例项目，并打印可复制的场景目录。CLI 将 Vite 源文件、截图和 JSON 报告写入 `out/<场景>/<模式>/<内容哈希前12位>/`。哈希覆盖计划、代码、资源和查看器。检查失败会返回非零退出码。CLI 可用 `CHROME_PATH` 指定浏览器路径。DSH 可在插件行的 `config` 中设置 `executablePath`、`channel` 和 `timeoutMs`。
 
+### 用关系摆放物件
+
+运行 `npm run check` 可以在 Chrome 中检查完整的室内起点，报告列出四只桌脚和灯座。运行 `node src/cli.js preview --starter interior procedural both` 可导出独立 Vite 工程及同机位材质图、灰模图。
+
+在 JS 中创建组件并给物件、承托网格命名。下例中的地板是水平盒体，顶面朝向本地 +Y。
+
+```js
+const {body, top} = kit.table({height: 0.78})
+body.name = 'table'
+top.name = 'table_top'
+const lamp = kit.tableLamp()
+lamp.name = 'lamp'
+scene.add(body, lamp)
+```
+
+在计划的 `objects` 中写出安装关系。查看器读取支撑网格，先安装桌子，再安装台灯。移动或旋转支撑物后，下一次绘制会更新依附它的物件。桌面高度和每只桌脚的长度都由桌子组件管理。
+
+```json
+[
+  {"id":"floor","placementRole":"foundation"},
+  {"id":"table","solid":true,"mount":{"on":"floor","at":[1.5,-2.4],"turn":30}},
+  {"id":"table_top"},
+  {"id":"lamp","mount":{"on":"table_top","at":[0.27,-0.08]}}
+]
+```
+
+- `on` 指向计划中具名的支撑网格。`face`（默认 `top`）是支撑面的方向，`from`（默认 `bottom`）是组件的安装侧。壁挂物可选 `front/back`，吊装可选 `bottom/top`。各面按网格本地坐标命名，前为 +Z，右为 +X。
+- `at` 是从支撑网格包围盒中心起算的两个本地切向偏移，顶面使用 X、Z，正面使用 X、−Y。旋转和缩放由查看器换算。`turn` 是绕安装法线的角度，单位为度，默认 0。安装时对真实三角面投射射线；位于孔洞或伸出边缘的接触点会得到相应诊断。
+- 制作可复用组件时，用 `kit.contact(footMesh,'front_left')` 标记每只真实支脚或安装底座。标签作用域为该组件，可以在别的桌子上重复使用。独立的单网格物件使用中心截线上的表面接触点。多件组合体应标出需要接触的各个部件。中心截线适合普通脚垫、灯座；空心底座可拆成带标签的实际接触件。
+- `checked.placements.measurements` 返回物件、接触标签、目标表面和实测间隙（米，正数为悬空，负数为穿入）。默认安装容差为 1.5 厘米。检测基于普通刚性网格；实例化、蒙皮组件及自定义着色器形变的接触需要单独建模。这项检查验证指定的接触点，稳定性和承重需要另外评估。
+- `placementRole: "foundation"` 用于固定场景基准，`"free"` 用于有意悬空的物件，两者列在 `exempt`。登记为可行走表面只说明路线可以经过它。报告按独立组件和计划中的命名物件检查关系覆盖，列出未验证物件并统计未登记的匿名组件。
+- `scene_check` 的 `status` 为 `passed`（CLI 退出码 0）、`failed`（1）或 `unverified`（2）。只有通过时 `ok` 才为真。旧工程可直接预览和检查；旧的组合体包围盒检查及遗漏的关系会标为未验证。已有 Vite 工程要采用主动安装，请对照新版模板合并 `viewer.js`、`kit.js` 并补入 `mounts.js`。重复初始化会保留已有文件。
+
 ### 地表与相机
 
 在计划中用 `ground.surfaces` 指定网格或组的名称。也可在代码里标记 `mesh.userData.ground = true`。这让检查器可以区分步道、屋顶、水面与装饰。旧工程里的大型水平细分平面可自动识别，报告的 `checked.ground.source` 会标为 `inferred`。旧计划若无法识别地表，结果为 `none` 且采样数为零。新计划声明步行路线时，无法找到地面会产生问题。
@@ -109,7 +142,7 @@ node src/cli.js check examples/bedroom assets
 ```
 
 - 路线地表检测向下投射射线，目标间距为 0.25 米，每段最多 256 步。可选的 `coverage` 按 5 × 5 个点采样指定矩形。`ground_missing` 与 `ground_slope` 给出一处出错坐标，报告包含命中数、总采样数及地表的真实包围盒。
-- 对 `grounded` 接触件，检测比较其世界包围盒底部与中心正下方的地面。建议分别命名轮胎或支脚。默认坡度上限是 35°，默认接触容差是 5 厘米。普通桌面支撑继续使用 `supportedBy`，容差为 1.5 厘米。旧有的障碍检查仍沿路线每隔最多 8 厘米检查声明为 `solid` 的物件。
+- `grounded` 会逐个测量标记的支脚与真实地面之间的间隙。未标注接触件的旧组合体保留包围盒粗查。默认坡度上限是 35°，接地容差是 5 厘米。`supportedBy` 可用于已有摆放结果的支撑检查，容差为 1.5 厘米。障碍检查仍沿路线每隔最多 8 厘米检查声明为 `solid` 的物件。
 - 天空球可设置 `userData.sky = true`。检查器也识别常见的旧版内向大球体，并从各机位对中心和上半幅采样，返回遭遇远端裁切的机位与深度。场景背景纹理直接由渲染器绘制，无需设置天空球。
 - `createTerrain` 返回同一地形网格上的 `heightAt(x,z)`。在 `buildScene` 返回 `{groundHeight: terrain.heightAt}` 后，新查看器会随地形调整行走高度。
 

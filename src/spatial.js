@@ -16,7 +16,7 @@ export async function captureRenderer(viewId) {
   finally { THREE.Scene.prototype.onBeforeRender = previous }
 }
 
-export function inspectGround(plan) {
+export function inspectGround({plan,engine}) {
   const {THREE:T, scene} = window.__dshRenderState
   scene.updateMatrixWorld(true)
   const surfaces = new Set()
@@ -112,9 +112,21 @@ export function inspectGround(plan) {
       checked.coverageSamples++
     }
   }
+  const readings = []
+  const independent = engine.independentObjects(scene,plan)
   for (const {id} of contacts) {
     const obj = scene.getObjectByName(id)
     if (!obj) continue // The object check already reports this.
+    const points = engine.contacts(obj,independent)
+    if (points.length) {
+      const measured = engine.measure(points,id,'ground',new T.Vector3(0,1,0),p=>hitAt(p.x,p.z)?.point)
+      checked.contacts += measured.length
+      readings.push(...measured)
+      for (const r of measured) {
+        if (r.gapMeters===null || Math.abs(r.gapMeters)>(options.contactTolerance ?? 0.05)) issues.push({kind:'ground_contact',...r})
+      }
+      continue
+    }
     const box = new T.Box3().setFromObject(obj,true)
     if (box.isEmpty()) { issues.push({kind:'empty_bounds',object:id}); continue }
     const {x,z} = box.getCenter(new T.Vector3())
@@ -125,7 +137,7 @@ export function inspectGround(plan) {
       issues.push({kind:'ground_contact', object:id, at:[x,z], gapMeters:gap})
     }
   }
-  return {issues, ground:checked}
+  return {issues, ground:checked,readings}
 }
 
 export function inspectSky(viewId) {

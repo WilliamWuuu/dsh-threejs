@@ -2,16 +2,26 @@ import { projectRoute } from './project-route.js'
 import { chromium } from 'playwright-core'
 import { captureRenderer, inspectGround, inspectSky } from './spatial.js'
 import { captureViews } from './preview.js'
+import { createMounting } from '../examples/bedroom/mounts.js'
 
 async function check(page, plan) {
   const issues = await page.evaluate(hasRoute => [...studio.geometryIssues(), ...(hasRoute ? studio.walkRoute() : [])],plan.route.length > 0)
-  const spatial = await page.evaluate(inspectGround,plan)
+  const three = await page.evaluateHandle(()=>window.__dshRenderState.THREE)
+  const inspector = await page.evaluateHandle(createMounting,three)
+  const spatial = await page.evaluate(inspectGround,{plan,engine:inspector})
   issues.push(...spatial.issues)
+  const {issues:mountIssues,...placements} = await inspector.evaluate((engine,{plan,readings})=>
+    engine.inspect(window.__dshRenderState.scene,plan,readings),{plan,readings:spatial.readings})
+  issues.push(...mountIssues)
+  if (plan.objects.some(o=>o.mount) && !await page.evaluate(()=>typeof studio.updateMounts==='function')) {
+    issues.push({kind:'mount_runtime_missing',message:'This saved viewer predates mounts. Update viewer.js, kit.js and mounts.js from the current starter.'})
+  }
   for (const {id} of plan.views) {
     const clipping = await page.evaluate(inspectSky,id)
     if (clipping) issues.push(clipping)
   }
-  return {issues, checked:{
+  const status = issues.length ? 'failed' : placements.unverified.length || placements.anonymous ? 'unverified' : 'passed'
+  return {status,issues, checked:{placements,
     objects:plan.objects.length, supports:plan.objects.filter(o=>o.supportedBy).length,
     route:plan.route, ground:spatial.ground
   }}
@@ -62,7 +72,8 @@ export async function inspect({html, files, plan, preview, previewPass='beauty',
       else if (await page.evaluate(()=>!!window.__dshRenderState)) checks = await check(page,plan)
       else record('Cannot inspect geometry: the viewer did not expose a rendered Three.js scene.')
     }
-    return {ok:!errors.length && !checks.issues?.length, errors, ...checks, shots}
+    if (!preview && errors.length) checks.status='failed'
+    return {ok:!errors.length && (preview || checks.status==='passed'), errors, ...checks, shots}
   } finally {
     stop.removeEventListener('abort',close)
     await browser.close()

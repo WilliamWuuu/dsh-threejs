@@ -13,11 +13,13 @@ export function buildScene({ THREE: T, scene }) {
       return sides*(hills+escarpment+strata)+back+0.38*Math.sin(x*0.15+z*0.09)
     }})
   scene.add(terrain.mesh)
-  scene.add(scatterRocks({terrain,count:1100,seed:23,minSize:0.09,maxSize:1.55,
+  const rocks = scatterRocks({terrain,count:1100,seed:23,minSize:0.09,maxSize:1.55,
     density(x,z) {
       if (Math.abs(x) < 4 && Math.abs(z) < 24) return 0.05
       return 0.35+0.27*Math.sin(x*0.28+z*0.17)
-    }}))
+    }})
+  rocks.name = 'rock_scatter'
+  scene.add(rocks)
   const sky = document.createElement('canvas')
   sky.width=8; sky.height=256
   const ctx=sky.getContext('2d')

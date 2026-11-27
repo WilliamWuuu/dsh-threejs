@@ -2,6 +2,11 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export function createKit(cup) {
+  function contact(mesh,label) {
+    if (!mesh.isMesh || typeof label !== 'string' || !label.trim()) throw new Error('A contact needs a mesh and local label')
+    mesh.userData.mountContact = label
+    return mesh
+  }
   function panel(w, h, d, material, radius = 0.025) {
     return new T.Mesh(new RoundedBoxGeometry(w, h, d, 3, radius), material)
   }
@@ -45,7 +50,8 @@ export function createKit(cup) {
       return part(parent,new T.Mesh(new T.BoxGeometry(w,h,d),mat),x,y,z)
     }
     for(const x of [-.255,.255]) for(const z of [-.20,.20])
-      part(body,new T.Mesh(new T.CylinderGeometry(.026,.033,.18,32),walnut),x,.09,z)
+      contact(part(body,new T.Mesh(new T.CylinderGeometry(.026,.033,.18,32),walnut),x,.09,z),
+        (z>0 ? 'front_' : 'back_') + (x>0 ? 'right' : 'left'))
     for(const x of [-.285,.285]) board(body,x,.36,0,.05,.45,.50,oak)
     board(body,0,.16,0,.56,.06,.50,oak)
     board(body,0,.36,-.225,.55,.40,.045,oak)
@@ -55,5 +61,35 @@ export function createKit(cup) {
     const pull = board(drawer,0,0,.276,.15,.022,.036,brass)
     return {body,top,drawer,front,pull}
   }
-  return { panel, wood, asset, nightstand }
+  function table({width=1.35, depth=0.68, height=0.78} = {}) {
+    if (![width,depth,height].every(Number.isFinite) || width<=0.16 || depth<=0.16 || height<=0.05) {
+      throw new Error('Table width and depth must exceed 0.16 m, and height must exceed 0.05 m')
+    }
+    const body = new T.Group()
+    const oak = wood('#a37a58')
+    const top = panel(width,0.05,depth,oak,0.016)
+    top.position.y = height-0.025
+    body.add(top)
+    const legHeight = height-0.05
+    for (const x of [-1,1]) for (const z of [-1,1]) {
+      const leg = panel(0.055,legHeight,0.055,oak,0.004)
+      leg.position.set(x*(width/2-0.08),legHeight/2,z*(depth/2-0.08))
+      body.add(contact(leg,(z>0 ? 'front_' : 'back_') + (x>0 ? 'right' : 'left')))
+    }
+    return {body,top}
+  }
+  function tableLamp() {
+    const body = new T.Group()
+    const brass = new T.MeshStandardMaterial({color:'#9e7e54',metalness:0.48,roughness:0.38})
+    const base = new T.Mesh(new T.CylinderGeometry(0.105,0.12,0.036,36),brass)
+    base.position.y = 0.018
+    const stem = new T.Mesh(new T.CylinderGeometry(0.012,0.016,0.32,24),brass)
+    stem.position.y = 0.19
+    const shade = new T.Mesh(new T.CylinderGeometry(0.10,0.18,0.19,40,1,true),
+      new T.MeshStandardMaterial({color:'#f2dfba',side:T.DoubleSide,roughness:0.9}))
+    shade.position.y = 0.35
+    body.add(contact(base,'base'),stem,shade)
+    return body
+  }
+  return { panel, wood, asset, nightstand, table, tableLamp, contact }
 }

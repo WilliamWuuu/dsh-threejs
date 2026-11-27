@@ -1,16 +1,19 @@
 import { plaster } from './materials.js'
 
-// An unfurnished shell. Keep the opening, layout and light independently editable.
-export function buildScene({ THREE: T, scene, plan }) {
+// Furniture mounting locations are editable in the plan, independently of the shell.
+export function buildScene({ THREE: T, scene, plan, kit }) {
   const [width, height, depth] = plan.room
   const wall = plaster({color:'#e5dfd3'})
   const floorFinish = plaster({color:'#ada395', relief:0.002})
   const trim = new T.MeshStandardMaterial({color:'#ad8b69', roughness:0.56})
   const thickness = 0.15
+  const shell = new T.Group()
+  shell.name = 'shell'
+  scene.add(shell)
   function slab(w, h, d, x, y, z, material) {
     const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), material)
     mesh.position.set(x, y, z)
-    scene.add(mesh)
+    shell.add(mesh)
     return mesh
   }
   scene.background = new T.Color('#c5d9e1')
@@ -30,6 +33,12 @@ export function buildScene({ THREE: T, scene, plan }) {
     slab((width-opening)/2, lintel-sill, thickness, side*(width+opening)/4, (lintel+sill)/2, back, wall)
   }
   slab(opening+0.08, 0.05, 0.32, 0, sill, back, trim)
+  const table = kit.table()
+  table.body.name = 'table'
+  table.top.name = 'table_top'
+  const lamp = kit.tableLamp()
+  lamp.name = 'lamp'
+  scene.add(table.body,lamp)
   scene.add(new T.HemisphereLight('#edf4ff', '#bcaba0', 1.25))
   const sun = new T.DirectionalLight('#ffdfad', 3.4)
   sun.position.set(-1, height+1.5, back-5)

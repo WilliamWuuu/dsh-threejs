@@ -4,7 +4,7 @@ import { modes, sceneTypes, validatePlan } from './plan.js'
 
 const runtimeFiles = new URL('../examples/bedroom/', import.meta.url)
 const shared = new URL('../templates/shared/', import.meta.url)
-const entryFiles = ['scene-plan.json','scene.js','main.js','viewer.js','kit.js','package.json','package-lock.json','index.html']
+const entryFiles = ['scene-plan.json','scene.js','main.js','viewer.js','kit.js','mounts.js','package.json','package-lock.json','index.html']
 const assetFiles = ['public/models/cup.json','public/models/LICENSE.txt']
 
 export async function readStarter(sceneType, name) {
@@ -52,6 +52,10 @@ export async function loadProject(io, mode) {
     }
   }
   await visit('')
+  return projectSnapshot(files,mode)
+}
+
+export function projectSnapshot(files,mode) {
   for (const name of ['index.html','main.js','scene.js','scene-plan.json','package.json','package-lock.json']) {
     if (!files.has(name)) throw new Error('Missing '+name+' in the scene project. Run scene_init to add missing template files.')
   }

@@ -25,7 +25,16 @@ export function validatePlan(plan) {
     if (!vector(v.eye, 3) || !vector(v.target, 3) || v.eye.every((n, i) => n === v.target[i])) fail('invalid camera ' + v.id)
   }
   const objects = ids(plan.objects, 'objects')
+  const faces = ['top','bottom','front','back','left','right']
   for (const obj of plan.objects) {
+    if (obj.placementRole !== undefined && !['foundation','free'].includes(obj.placementRole)) fail('invalid placementRole on '+obj.id)
+    if (obj.placementRole && (obj.mount || obj.supportedBy || obj.grounded)) fail('conflicting placement declarations on '+obj.id)
+    if (obj.mount !== undefined) {
+      const m = obj.mount
+      if (!m || !objects.has(m.on) || m.on===obj.id || obj.supportedBy || obj.grounded ||
+          (m.face!==undefined && !faces.includes(m.face)) || (m.from!==undefined && !faces.includes(m.from)) ||
+          (m.at!==undefined && !vector(m.at,2)) || (m.turn!==undefined && !Number.isFinite(m.turn))) fail('invalid mount on '+obj.id)
+    }
     if (obj.supportedBy !== undefined && (!objects.has(obj.supportedBy) || obj.supportedBy === obj.id)) fail('invalid support for ' + obj.id)
     if (obj.solid !== undefined && typeof obj.solid !== 'boolean') fail('solid must be boolean on ' + obj.id)
     if (obj.grounded !== undefined && typeof obj.grounded !== 'boolean') fail('grounded must be boolean on ' + obj.id)

@@ -17,6 +17,24 @@
     "support": "upper face y = height / 2"
   },
   {
+    "id": "table",
+    "kind": "procedural",
+    "sceneTypes": ["interior"],
+    "label": "四脚桌 / table with four contact feet and tabletop",
+    "use": "const {body,top} = kit.table({height:0.78}); body.name='table'; top.name='table_top'; scene.add(body)",
+    "placement": "Mount the table on a floor mesh. Its four feet are measured individually. Give other objects a mount on table_top.",
+    "scale": "Default width 1.35 m, depth 0.68 m, height 0.78 m"
+  },
+  {
+    "id": "table_lamp",
+    "kind": "procedural",
+    "sceneTypes": ["interior"],
+    "label": "台灯 / table lamp with contact base",
+    "use": "const lamp=kit.tableLamp(); lamp.name='lamp'; scene.add(lamp)",
+    "placement": {"mount":{"on":"table_top","at":[0.2,0]}},
+    "scale": "Base diameter 0.24 m, height 0.445 m"
+  },
+  {
     "id": "nightstand",
     "sceneTypes": ["interior"],
     "label": "木制床头柜 / wooden nightstand",

@@ -46,7 +46,9 @@ for (const mode of ['procedural','assets']) {
     const report = await render({...plan,mode},source)
     assert.deepEqual(report.checked.route,plan.route)
     assert.equal(report.checked.supports,2)
-    assert.equal(report.ok,true,JSON.stringify(report))
+    assert.deepEqual(report.issues,[])
+    assert.equal(report.status,'unverified')
+    assert.equal(report.ok,false)
   })
 }
 test('a floating lamp and blocked walk produce actionable object IDs',async()=>{
@@ -71,8 +73,9 @@ test('older furniture and registrations still render as a static scene',async()=
       scene.add(n.body)
     }`
   const report = await render(legacyPlan,legacyScene)
-  assert.equal(report.ok,true,JSON.stringify(report))
-  assert.deepEqual(report.checked,{objects:4,supports:0,route:plan.route,ground:{source:'none',samples:0,hits:0}})
+  assert.equal(report.status,'unverified')
+  assert.deepEqual(report.issues,[])
+  assert.ok(report.checked.placements.unverified.some(r=>r.object==='nightstand'))
   assert.equal('interactions' in report,false)
 })
 test('a scene JS error is returned to the author',async()=>{
@@ -149,7 +152,9 @@ test('landscape checks its surface and renders distinct registered passes at mat
   await initScene(io,'procedural','landscape')
   const project = await readScene(io)
   const checked=await inspect({...project,preview:false})
-  assert.equal(checked.ok,true,JSON.stringify(checked.issues))
+  assert.deepEqual(checked.issues,[])
+  assert.equal(checked.status,'unverified')
+  assert.ok(checked.checked.placements.unverified.some(o=>o.object==='rock_scatter'))
   assert.equal(checked.checked.ground.hits,checked.checked.ground.samples)
   assert.equal(checked.checked.ground.coverageSamples,25)
   const preview=await inspect({...project,preview:true,previewPass:'both'})
@@ -202,7 +207,8 @@ test('an untagged collapsed legacy terrain and clipped sky fail, and the correct
   assert.ok(result.issues.some(i=>i.kind==='ground_missing' && i.where==='route'))
   assert.ok(result.issues.some(i=>i.kind==='sky_clipping' && i.view==='start'))
   const corrected=await checkSource(source.replace('pos.setY(i,0)','pos.setZ(i,0)').replace('SphereGeometry(99','SphereGeometry(80'))
-  assert.equal(corrected.ok,true,JSON.stringify(corrected.issues))
+  assert.deepEqual(corrected.issues,[])
+  assert.equal(corrected.status,'unverified') // The old test mesh has no mounting declaration.
 })
 
 test('walking height follows the rendered triangles; rock placement is repeatable',()=>{

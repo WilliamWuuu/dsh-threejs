@@ -3,9 +3,12 @@ import path from 'node:path'
 import { readScene } from './workspace.js'
 import { inspect } from './browser.js'
 import { shotFilename } from './preview.js'
+import { projectSnapshot, starterFiles } from './project.js'
 
-const [command, dir='examples/bedroom', mode, previewPass] = process.argv.slice(2)
-if (!['build','preview','check'].includes(command)) throw new Error('Usage: node src/cli.js build|preview|check <scene-directory> [procedural|assets] [beauty|clay|both]')
+const [command,...args] = process.argv.slice(2)
+const starter = args[0]==='--starter'
+const [dir='examples/bedroom',mode,previewPass] = starter ? args.slice(1) : args
+if (!['build','preview','check'].includes(command)) throw new Error('Usage: node src/cli.js build|preview|check <directory or --starter type> [procedural|assets] [beauty|clay|both]')
 const filePath = name => path.join(dir,name)
 const io = {
   async exists(name) {
@@ -21,7 +24,11 @@ const io = {
     return entries.map(e=>({name:e.name,type:e.isFile()?'file':e.isDirectory()?'directory':'other'}))
   }
 }
-const {html,files,plan,revision} = await readScene(io,mode)
+async function loadStarter() {
+  const sources = await starterFiles(mode ?? 'procedural',dir)
+  return projectSnapshot(new Map([...sources].map(([name,body])=>[name,Buffer.from(body)])))
+}
+const {html,files,plan,revision} = starter ? await loadStarter() : await readScene(io,mode)
 const out = path.resolve('out',path.basename(path.resolve(dir)),plan.mode,revision.slice(0,12))
 await mkdir(out,{recursive:true})
 if (files) {
@@ -41,5 +48,5 @@ if (command !== 'build') {
   const report = {...result,revision,mode:plan.mode,views:shots.map(({data,...view})=>view)}
   await writeFile(path.join(out,command+'.json'),JSON.stringify(report,null,2))
   console.log(JSON.stringify(report,null,2))
-  if (!result.ok) process.exitCode=1
+  if (!result.ok) process.exitCode=result.status==='unverified' ? 2 : 1
 }

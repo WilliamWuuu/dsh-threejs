@@ -4,7 +4,7 @@ export function buildScene({ THREE: T, scene, plan }) {
   scene.background = new T.Color('#d5dce0')
   const surface = new T.MeshStandardMaterial({color:'#999995', roughness:0.9})
   const floor = new T.Mesh(new T.PlaneGeometry(width, depth), surface)
-  floor.rotation.x = -Math.PI / 2
+  floor.geometry.rotateX(-Math.PI / 2)
   floor.name = 'ground'
   floor.userData.ground = true
   scene.add(floor, new T.HemisphereLight('#fffaf1', '#70818c', 1.7))
