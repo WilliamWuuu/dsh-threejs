@@ -10,7 +10,7 @@ import { polyHaven } from './polyhaven.js'
 import { previewPasses, shotFilename } from './preview.js'
 
 export const name = 'three-js-scenes'
-export const inject = ['tools', 'fs', 'workingDirectory', 'attachments']
+export const inject = ['tools', 'fs', 'workingDirectory', 'attachments', 'systemPrompt']
 export const Config = Schema.object({
   channel: Schema.string().default('chrome').description('Playwright Chromium channel.'),
   executablePath: Schema.string().description('Optional absolute path to a Chromium executable.'),
@@ -25,15 +25,22 @@ const mode = {type:'string', enum:modes}
 const sceneType = {type:'string',enum:sceneTypes,description:'Choose the starting environment independently of assets: general (neutral, default), interior (room with mounted furniture), landscape (editable terrain).'}
 const local = file => readFile(new URL(file,import.meta.url),'utf8')
 const catalog = JSON.parse(await local('../assets/catalog.json'))
+const sceneWorkflow = [
+  'When the user asks for a 3D scene or describes what to build in a 3D scene conversation, build an editable Three.js project in the workspace from their natural-language brief. Choose reasonable defaults for omitted details and follow their requested composition and deliverables.',
+  'Choose interior for rooms, landscape for terrain, or general for other scenes. Choose assets when suitable external materials or models would help and the brief allows them, or procedural for a self-contained scene. Call scene_catalog for the editable example and scene_init to scaffold a new project, then use the workspace editing tools to author scene-plan.json and scene.js for the actual brief.',
+  'In an assets project, if scene_asset_search and scene_asset_import are available, search for prominent materials and models, compare suitable candidates, and import and apply the selected assets. Request thumbnails if your model supports image input. If the source is unavailable or has no suitable match, build the missing geometry or material directly and disclose any substitution that affects the brief.',
+  'Use the requested camera framing, including exactly one planned view when the user requests one fixed camera. Run scene_check and render clay and beauty with scene_preview at the same planned views. With image input, inspect the renders for composition, scale and material issues. Otherwise use the check report and render diagnostics and say which visual checks remain unverified. Fix issues and rerun the checks and previews at the requested framing.',
+  'Deliver the requested final beauty views and the editable project location. Summarize the actual check status and credit any imported assets used. Keep review images out of the final reply unless requested.'
+].join('\n\n')
 const contract = [
   'Declare mount:{on:"surface_id",at:[u,v],turn:0} for installed objects. New viewers compute their poses from the actual target mesh; default top/bottom, meters and degrees. For wall mounts use face:"front",from:"back"; ceiling mounts use face:"bottom",from:"top". Mark each physical foot/base mesh once per component via kit.contact(mesh,"local_label"). Keep the support mesh named in plan.objects. Use placementRole:"foundation" for a fixed world reference or "free" for intentionally unattached objects. Check status and checked.placements for missing relations or individual contact gaps.',
   'Choose a sceneType that suits the request. Call scene_init with that type and the chosen asset mode. Edit scene-plan.json and scene.js using DSH write/edit. Block out major forms and design viewpoints for the subject in meters.',
   'Use the examplePlan structure. room=[width,height,depth], origin=floor center, Y up. Each named object must have a unique Object3D.name; supportedBy names its support surface. solid enables walking collisions.',
   'scene.js exports buildScene({THREE,scene,kit,plan}). Add your meshes and lights to scene.',
-  'Views have id, eye, target and optional label. Use wide, eye-level and detail views suited to the subject. Walking routes are [x,z] waypoints; use [] for a non-walkable composition.',
+  'Views have id, eye, target and optional label. Match the requested framing and view count. Walking routes are [x,z] waypoints; use [] for a non-walkable composition.',
   'Use ground.surfaces for named walking meshes, ground.coverage for a required [minX,minZ,maxX,maxZ] area, and grounded:true on individual wheel/foot objects to check contact. Mark a sky dome with userData.sky=true. Set ground.maxSlopeDegrees and ground.contactTolerance (meters) to the intended use.',
   'For geometry review call scene_preview with previewPass=clay. Review silhouettes, scale and gaps, then use beauty for surface detail, repetition and lighting. Use includeImages=true for a vision-capable model. Run scene_check and compare the same views after editing; use its measurements for text-only feedback.',
-  'For realistic surfaces or furniture choose assets mode. Search Poly Haven via scene_asset_search using short English terms, inspect candidates and available variants, then scene_asset_import by ID. In async buildScene use loadMaterial(path,{surfaceMeters:[u,v]}) or loadModel(path,{name,floorContacts:true}) from ./external-assets.js. Set tileMeters if the source has no physical size. Use floorContacts for upright rigid furniture on a floor and register its mount in plan.objects. Inspect beauty and run scene_check after importing.',
+  'In assets mode, search Poly Haven via scene_asset_search using short English terms, inspect candidates and available variants, then scene_asset_import by ID. In async buildScene use loadMaterial(path,{surfaceMeters:[u,v]}) or loadModel(path,{name,floorContacts:true}) from ./external-assets.js. Set tileMeters if the source has no physical size. Use floorContacts for upright rigid furniture on a floor and register its mount in plan.objects. Inspect beauty and run scene_check after importing.',
   'Use standard three and three/addons/... imports. Load local public/models or public/textures from /models or /textures. Each scaffold includes materials.js and landscape.js. kit.asset is available in assets mode.'
 ]
 export function apply(ctx, config) {
@@ -149,4 +156,10 @@ export function apply(ctx, config) {
       }
     }))
   }
+  ctx.systemPrompt.section({
+    name:'three-js-scenes:authoring',
+    order:8000,
+    text:({scope,toolSet}) => ['scene_catalog','scene_init','scene_check','scene_preview']
+      .every(tool => ctx.tools.get(tool,scope,toolSet)) ? sceneWorkflow : ''
+  })
 }

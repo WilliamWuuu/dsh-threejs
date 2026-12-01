@@ -17,9 +17,29 @@ async function render(plan,source,preview=false) {
   const doc = await buildDocument(plan,source)
   return inspect({...doc,plan,preview,config:{executablePath:process.env.CHROME_PATH}})
 }
-test('the registered catalog filters fixed assets and supplies an editable scene contract',async()=>{
+function registerScenePlugin() {
   const tools = new Map()
-  apply({effect(){},tools:{register(tool){ tools.set(tool.name,tool) }}},{})
+  const sections = new Map()
+  apply({
+    effect(){},
+    tools:{register(tool){ tools.set(tool.name,tool) },get(name,_scope,toolSet){ return (toolSet ?? tools).get(name) }},
+    systemPrompt:{section(section){ sections.set(section.name,section) }}
+  },{})
+  return {tools,sections}
+}
+
+test('the initial model prompt supplies the scene workflow when the tools are available',()=>{
+  const {tools,sections} = registerScenePlugin()
+  const {text} = sections.get('three-js-scenes:authoring')
+  const prompt = text({toolSet:tools})
+  for (const step of ['natural-language brief','scene_init','scene_asset_import','scene_check','scene_preview','final beauty views']) {
+    assert.ok(prompt.includes(step),step)
+  }
+  assert.equal(text({toolSet:new Map()}),'')
+})
+
+test('the registered catalog filters fixed assets and supplies an editable scene contract',async()=>{
+  const {tools} = registerScenePlugin()
   assert.ok(tools.has('scene_asset_search') && tools.has('scene_asset_import'))
   const exec = {signal:new AbortController().signal}
   const run = mode=>tools.get('scene_catalog').execute({mode, query:'cup'},exec)
