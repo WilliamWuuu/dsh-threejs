@@ -19,7 +19,8 @@ function applyClayPreview() {
     scene.remove(...lights)
     for (const [target, key, value] of saved.reverse()) target[key] = value
     for (const material of materials.values()) material.dispose()
-    renderer.render(scene, camera)
+    if (state.render) state.render()
+    else renderer.render(scene, camera)
   }
   function clayMaterial(original, object) {
     const kind = object.isMesh ? 'mesh' : object.isSprite ? 'sprite' : object.isPoints ? 'points' : 'line'
@@ -66,6 +67,7 @@ function applyClayPreview() {
     key.position.set(-0.6, 0.85, 1).applyQuaternion(camera.getWorldQuaternion(new T.Quaternion()))
     lights.push(fill, key)
     scene.add(...lights)
+    renderer.info.reset()
     renderer.render(scene, camera)
     return restore
   } catch (error) {
@@ -77,7 +79,7 @@ function applyClayPreview() {
 // Prefer the author's light role. Older scenes often attach the bulb and its
 // spot/point lights directly to a planned lamp or other movable fixture.
 function switchOffFixtures(plan) {
-  const {scene,camera,renderer} = window.__dshRenderState
+  const {scene,camera,renderer, render = () => renderer.render(scene,camera)} = window.__dshRenderState
   const movable = new Set(plan.objects.filter(o=>o.mount || o.grounded || o.supportedBy).map(o=>o.id))
   const disabled = []
   scene.traverseVisible(node=>{
@@ -91,9 +93,9 @@ function switchOffFixtures(plan) {
   for (const light of disabled) light.visible=false
   const restore = ()=>{
     for (const light of disabled) light.visible=true
-    renderer.render(scene,camera)
+    render()
   }
-  try { renderer.render(scene,camera) }
+  try { render() }
   catch (error) { restore(); throw error }
   return {count:disabled.length,restore}
 }
@@ -117,7 +119,7 @@ export async function captureViews(page, plan, previewPass = 'beauty', timeout) 
       try {
         const renderStats = await page.evaluate(readRenderStats)
         const data = await page.screenshot({type:'png', timeout})
-        shots.push({id, eye, target, pass, renderStats, data, ...(off ? {fixturesDisabled:await off.evaluate(o=>o.count)} : {})})
+        shots.push({id, eye, target, fov:await page.evaluate(()=>window.__dshRenderState.camera.fov), pass, renderStats, data, ...(off ? {fixturesDisabled:await off.evaluate(o=>o.count)} : {})})
       } finally {
         if (off) {
           try { await off.evaluate(o=>o.restore()) } finally { await off.dispose() }

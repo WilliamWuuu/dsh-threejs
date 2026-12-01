@@ -62,7 +62,7 @@ test('imported material renders locally with physical UV repeats and linear norm
   project.set('public'+path,files.get('public'+path))
   project.set('scene.js',"import {loadMaterial} from './external-assets.js'\n"+project.get('scene.js')
     .replace('export function buildScene','export async function buildScene')
-    .replace("plaster({color:'#ada395', relief:0.002})", `await loadMaterial('${path}',{surfaceMeters:[6,3]})
+    .replace("oakFinish(width,depth)", `await loadMaterial('${path}',{surfaceMeters:[6,3]})
     for (const texture of [floorFinish.map,floorFinish.normalMap,floorFinish.roughnessMap]) {
       if (texture.image.width!==1 || texture.repeat.x!==3 || texture.repeat.y!==2) throw new Error('Incorrect physical tile size')
       if (texture.colorSpace!==(texture===floorFinish.map ? T.SRGBColorSpace : T.NoColorSpace)) throw new Error('Incorrect color space')

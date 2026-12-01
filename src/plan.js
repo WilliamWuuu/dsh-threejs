@@ -22,6 +22,7 @@ export function validatePlan(plan) {
   const views = ids(plan.views, 'views')
   if (!views.size || views.size > 8) fail('provide 1 to 8 views')
   for (const v of plan.views) {
+    if (v.fov !== undefined && (!Number.isFinite(v.fov) || v.fov <= 0 || v.fov >= 180)) fail('invalid vertical fov for '+v.id)
     if (!vector(v.eye, 3) || !vector(v.target, 3) || v.eye.every((n, i) => n === v.target[i])) fail('invalid camera ' + v.id)
   }
   const objects = ids(plan.objects, 'objects')

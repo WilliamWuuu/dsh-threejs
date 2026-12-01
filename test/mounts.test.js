@@ -107,5 +107,5 @@ test('the complete indoor starter places the table before the lamp independent o
   files.set('scene-plan.json',Buffer.from(JSON.stringify(plan)))
   const report=await inspect({files,plan,preview:false})
   assert.equal(report.status,'passed',JSON.stringify(report))
-  assert.equal(report.checked.placements.measurements.length,5)
+  assert.equal(report.checked.placements.measurements.length,6)
 })

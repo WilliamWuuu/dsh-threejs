@@ -40,18 +40,27 @@ export async function startViewer({ buildScene, plan, cup }) {
   scene.updateMatrixWorld(true)
   const bounds = obj => new T.Box3().setFromObject(obj, true)
   const point = new T.Vector3()
+  const composer = world?.createComposer?.(renderer,scene,camera)
+  if (composer) renderer.info.autoReset = false
   function render() {
     updateMounts()
-    renderer.render(scene, camera)
+    if (composer) {
+      renderer.info.reset()
+      composer.render()
+    }
+    else renderer.render(scene, camera)
   }
   function resize() {
     renderer.setSize(innerWidth, innerHeight, false)
+    composer?.setSize(innerWidth, innerHeight)
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
     render()
   }
   function view(id) {
     const v = plan.views.find(v => v.id === id)
+    camera.fov = v.fov ?? 63
+    camera.updateProjectionMatrix()
     camera.position.fromArray(v.eye)
     controls.target.fromArray(v.target)
     controls.update()
@@ -139,5 +148,5 @@ export async function startViewer({ buildScene, plan, cup }) {
   window.addEventListener('resize', resize)
   resize()
   view(plan.views[0].id)
-  window.studio = { view, walkRoute, geometryIssues, updateMounts, getRenderState:() => ({THREE:T, scene, camera, renderer}) }
+  window.studio = { view, walkRoute, geometryIssues, updateMounts, getRenderState:() => ({THREE:T, scene, camera, renderer, render}) }
 }

@@ -216,3 +216,9 @@ git log --oneline
 ```
 
 本包直接分发可执行的 ESM 源码。`package.json` 声明 `dsh.bundle.patch` 和兼容版本，安装补丁用包名引用入口。`apply(ctx)` 声明服务注入并通过 `ctx.tools.register(defineTool(...))` 注册工具。工作区读写走 DSH 文件服务，截图走附件服务，调用取消或插件卸载会终止浏览器工作。具体约定见 [官方工具开发指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/tool.md) 和 [官方插件打包指南](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)。
+
+### 0.8 室内工作台
+
+`scene_init(sceneType="interior")` 提供可编辑的清晨工作台。窗洞上的矩形光照亮室内，方向光提供投影，短距离 GTAO 补充接触处的遮蔽。预览与导出的工程使用同一套材质和渲染流程。室内工程的 `window-light.js` 导出 `windowLight(scene,{center,width,height})`（窗朝 +Z，尺寸为米）和可通过场景返回值启用的 `createComposer: contactShadows`。木材可用 `oakFinish(width,depth,{planks:false})` 控制纹理的物理尺寸。
+
+每个机位可在 `scene-plan.json` 指定 `fov`（垂直视场角，单位度，范围 0 到 180 的开区间）。省略时使用 63°。更新已有工程的机位功能时，合并新版 `viewer.js`。用 `previewPass="lighting"` 对比开灯和关灯，用 `both` 检查同机位成片与灰模。

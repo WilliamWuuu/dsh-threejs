@@ -1,10 +1,11 @@
-import { plaster } from './materials.js'
+import { contactShadows, windowLight } from './window-light.js'
+import { oakFinish, wovenFabric, plaster } from './materials.js'
 
 // Furniture mounting locations are editable in the plan, independently of the shell.
 export function buildScene({ THREE: T, scene, plan, kit }) {
   const [width, height, depth] = plan.room
   const wall = plaster({color:'#e5dfd3'})
-  const floorFinish = plaster({color:'#ada395', relief:0.002})
+  const floorFinish = oakFinish(width,depth)
   const trim = new T.MeshStandardMaterial({color:'#ad8b69', roughness:0.56})
   const thickness = 0.15
   const shell = new T.Group()
@@ -37,22 +38,41 @@ export function buildScene({ THREE: T, scene, plan, kit }) {
     slab((width-opening)/2, lintel-sill, thickness, side*(width+opening)/4, (lintel+sill)/2, back, wall)
   }
   slab(opening+0.08, 0.05, 0.32, 0, sill, back, trim)
+  const frame = new T.MeshStandardMaterial({color:'#e4ded0',roughness:0.64})
+  for (const x of [-opening/2+0.035,0,opening/2-0.035]) {
+    slab(0.065,lintel-sill,0.09,x,(sill+lintel)/2,back,frame)
+  }
+  for (const y of [sill+0.04,lintel-0.04,sill+(lintel-sill)*0.72]) {
+    slab(opening,0.055,0.09,0,y,back,frame)
+  }
+  slab(width,0.085,0.02,0,0.0425,back+thickness/2+0.01,trim)
+  for (const side of [-1,1]) slab(0.02,0.085,depth,side*(width/2-0.01),0.0425,0,trim)
   const table = kit.table()
+  table.top.material = oakFinish(1.35,0.68,{planks:false})
   table.body.name = 'table'
   table.top.name = 'table_top'
   const lamp = kit.tableLamp()
   lamp.name = 'lamp'
   scene.add(table.body,lamp)
-  scene.add(new T.HemisphereLight('#edf4ff', '#bcaba0', 1.25))
-  const sun = new T.DirectionalLight('#ffdfad', 3.4)
-  sun.userData.lightRole = 'daylight'
-  sun.position.set(-1, height+1.5, back-5)
-  sun.target.position.set(0, 0, 1)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
-  const reach = Math.max(width, depth)
-  Object.assign(sun.shadow.camera, {left:-reach, right:reach, top:reach, bottom:-reach, far:reach*4})
-  sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias = 0.015
-  scene.add(sun, sun.target)
+  const journal = new T.Group()
+  journal.name = 'journal'
+  journal.userData.rigidPart = true
+  const linen = wovenFabric({color:'#405e59',repeat:[7,10],relief:0.00035})
+  const cover = kit.panel(0.215,0.004,0.29,linen,0.0015)
+  cover.position.y = 0.002
+  journal.add(kit.contact(cover,'cover'))
+  const paper = kit.panel(0.207,0.019,0.28,new T.MeshStandardMaterial({color:'#eadfc4',roughness:0.91}),0.002)
+  paper.position.y = 0.0135
+  const lid = cover.clone()
+  delete lid.userData.mountContact
+  lid.position.y = 0.025
+  const label = kit.writtenNote(['FIELD NOTES','Botanical survey   /   01'],{width:0.128,height:0.061,paper:'#dfd7ba',ink:'#34463b'})
+  label.rotation.x = -Math.PI/2
+  label.position.set(0,0.0271,-0.049)
+  const elastic = kit.panel(0.008,0.002,0.287,new T.MeshStandardMaterial({color:'#354841',roughness:0.91}),0.0007)
+  elastic.position.set(0.083,0.027,0)
+  journal.add(paper,lid,label,elastic)
+  scene.add(journal)
+  windowLight(scene,{center:new T.Vector3(0,(sill+lintel)/2,back+thickness/2),width:opening,height:lintel-sill})
+  return {createComposer:contactShadows}
 }

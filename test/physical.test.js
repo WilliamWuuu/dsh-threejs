@@ -109,6 +109,9 @@ test('viewer keeps glass shadow overrides, writes content on a note, and renders
   const result=await inspect({...snapshot,preview:true,previewPass:'lighting'})
   assert.deepEqual(result.errors,[])
   const [on,off]=result.shots
+  assert.equal(on.fov,plan.views[0].fov)
+  assert.equal(off.fov,on.fov)
+  assert.ok(on.renderStats.draws > 1)
   assert.deepEqual(on.eye,off.eye)
   assert.deepEqual(on.target,off.target)
   assert.equal(off.fixturesDisabled,2)

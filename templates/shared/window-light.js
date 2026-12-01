@@ -1,0 +1,104 @@
+import * as T from 'three'
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+
+// A distant treeline in an equirectangular sky. Seeded clusters repeat across the seam.
+function morningSky() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 2048
+  canvas.height = 1024
+  const g = canvas.getContext('2d')
+  const sky = g.createLinearGradient(0, 0, 0, canvas.height)
+  for (const [stop, color] of [[0,'#94adc2'],[0.40,'#d7e4e9'],[0.54,'#f1e7d5'],[1,'#666f58']]) sky.addColorStop(stop, color)
+  g.fillStyle = sky
+  g.fillRect(0, 0, canvas.width, canvas.height)
+  let seed = 9241
+  function random() {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  for (let layer = 0; layer < 3; layer++) {
+    const palette = [['#b0bdb2','#bac5bb'], ['#91a493','#a3b19e'], ['#687f70','#839583']][layer]
+    for (let x = 0; x < canvas.width; x += 7) {
+      const angle = x / canvas.width * 2 * Math.PI
+      const y = 511 + layer * 12 + 17*Math.sin(angle*4+layer) + 10*Math.cos(angle*9) + 5*random()
+      for (const offset of [-canvas.width,0,canvas.width]) {
+        g.fillStyle = palette[0]
+        g.fillRect(x+offset,y+9,8,canvas.height-y)
+      }
+      for (let leaf = 0; leaf < 40; leaf++) {
+        const dx = x+(random()-0.5)*22, dy = y+random()*16, size = 0.4+random()*1.3
+        g.fillStyle = palette[leaf%2]
+        for (const offset of [-canvas.width,0,canvas.width]) {
+          g.beginPath()
+          g.arc(dx+offset,dy,size,0,Math.PI*2)
+          g.fill()
+        }
+      }
+    }
+  }
+  // Fine branches of nearby birches frame the distant hills.
+  function twig(x,y,length,angle,level) {
+    const endX = x+length*Math.cos(angle), endY = y+length*Math.sin(angle)
+    g.strokeStyle = level>3 ? '#72776c' : '#808a76'
+    g.lineWidth = Math.max(0.45,level*level*0.14)
+    g.beginPath()
+    g.moveTo(x,y)
+    g.quadraticCurveTo(x+length*0.54*Math.cos(angle+0.1), y+length*0.54*Math.sin(angle+0.1), endX,endY)
+    g.stroke()
+    if (level>0) {
+      twig(endX,endY,length*(0.62+0.1*random()),angle-0.15-0.46*random(),level-1)
+      twig(endX,endY,length*(0.64+0.12*random()),angle+0.13+0.41*random(),level-1)
+    } else {
+      g.fillStyle = random()>0.45 ? '#89947b' : '#a0aa8d'
+      g.beginPath()
+      g.ellipse(endX,endY,1.6,0.78,angle,0,Math.PI*2)
+      g.fill()
+    }
+  }
+  for (let x=27;x<canvas.width;x+=72+random()*103) {
+    twig(x,540+random()*28,23+random()*23,-1.45-random()*0.3,7)
+  }
+  const texture = new T.CanvasTexture(canvas)
+  texture.colorSpace = T.SRGBColorSpace
+  texture.mapping = T.EquirectangularReflectionMapping
+  return texture
+}
+
+export function windowLight(scene, {center, width, height}) {
+  RectAreaLightUniformsLib.init()
+  scene.background = morningSky()
+  scene.environment = scene.background
+  scene.environmentIntensity = 0.16
+  const daylight = new T.RectAreaLight('#dee9ff', 4.2, width, height)
+  daylight.position.copy(center)
+  daylight.lookAt(center.x,center.y,center.z+1)
+  daylight.userData.lightRole = 'daylight'
+  const fill = new T.HemisphereLight('#d9e4ef','#c4a590',0.38)
+  fill.userData.lightRole = 'fill'
+  const sun = new T.DirectionalLight('#fff1da',0.78)
+  sun.userData.lightRole = 'daylight'
+  sun.position.copy(center).add(new T.Vector3(-1.4,1.6,-3))
+  sun.target.position.copy(center)
+  sun.castShadow = true
+  const reach = Math.max(width,height)
+  Object.assign(sun.shadow.camera,{left:-reach,right:reach,top:reach,bottom:-reach,far:reach*5})
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.mapSize.set(1024,1024)
+  sun.shadow.normalBias = 0.003
+  scene.add(daylight,fill,sun,sun.target)
+}
+
+// Keep the contact radius in world metres so a close-up and a wide shot agree.
+export function contactShadows(renderer, scene, camera) {
+  const composer = new EffectComposer(renderer)
+  composer.addPass(new RenderPass(scene, camera))
+  const ao = new GTAOPass(scene,camera,1,1,undefined,{radius:0.14,samples:8},{samples:8})
+  ao.blendIntensity = 0.58
+  composer.addPass(ao)
+  composer.addPass(new OutputPass())
+  return composer
+}

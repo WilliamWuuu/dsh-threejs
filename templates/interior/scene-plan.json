@@ -1,19 +1,20 @@
 {
-  "title": "室内空间草稿",
+  "title": "清晨的植物观察工作台",
   "sceneType": "interior",
   "mode": "procedural",
   "room": [8, 3.4, 8],
   "views": [
-    {"id": "overview", "label": "室内全景", "eye": [3.1, 1.7, 3.1], "target": [-1, 1.35, -3]},
-    {"id": "opening", "label": "窗边回望", "eye": [-2.7, 1.55, -2.6], "target": [1.7, 1.1, 1.7]},
-    {"id": "desk", "label": "桌边", "eye": [2.1, 1.22, -0.8], "target": [1.55, 0.88, -2.4]}
+    {"id": "overview", "label": "室内全景", "eye": [3.1, 1.7, 3.1], "target": [0.2, 1.25, -3.4], "fov": 51},
+    {"id": "opening", "label": "工作台主视角", "eye": [-0.48, 1.28, -0.58], "target": [1.4, 0.92, -2.45], "fov": 40},
+    {"id": "desk", "label": "桌边", "eye": [0.99, 1.15, -1.59], "target": [1.50, 0.94, -2.46], "fov": 42}
   ],
   "objects": [
     {"id":"shell","placementRole":"foundation"},
     {"id":"floor"},
     {"id":"table","solid":true,"mount":{"on":"floor","at":[1.5,-2.4],"turn":12}},
     {"id":"table_top"},
-    {"id":"lamp","mount":{"on":"table_top","at":[0.27,-0.08]}}
+    {"id":"lamp","mount":{"on":"table_top","at":[0.27,-0.08]}},
+    {"id":"journal","mount":{"on":"table_top","at":[-0.2,0.04],"turn":-13}}
   ],
   "ground": {"surfaces": ["floor"]},
   "route": [[3, 3], [0, 0], [-2.7, -2.6]]
