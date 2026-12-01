@@ -1,6 +1,6 @@
-export const previewPasses = ['beauty', 'clay', 'both']
+export const previewPasses = ['beauty', 'clay', 'both', 'fixtures-off', 'lighting']
 
-export const shotFilename = ({id, pass}) => pass === 'clay' ? id + '.clay.png' : id + '.png'
+export const shotFilename = ({id, pass}) => pass === 'clay' || pass === 'fixtures-off' ? id+'.'+pass+'.png' : id+'.png'
 
 // This function runs inside the preview browser. Its return value is kept as a
 // handle so the same objects can be restored after taking the screenshot.
@@ -74,6 +74,30 @@ function applyClayPreview() {
   }
 }
 
+// Prefer the author's light role. Older scenes often attach the bulb and its
+// spot/point lights directly to a planned lamp or other movable fixture.
+function switchOffFixtures(plan) {
+  const {scene,camera,renderer} = window.__dshRenderState
+  const movable = new Set(plan.objects.filter(o=>o.mount || o.grounded || o.supportedBy).map(o=>o.id))
+  const disabled = []
+  scene.traverseVisible(node=>{
+    if (!node.isLight) return
+    let fixture = node.userData.lightRole === 'fixture'
+    if (!node.userData.lightRole && (node.isSpotLight || node.isPointLight)) {
+      for (let p=node.parent;p;p=p.parent) if (movable.has(p.name)) fixture=true
+    }
+    if (fixture) disabled.push(node)
+  })
+  for (const light of disabled) light.visible=false
+  const restore = ()=>{
+    for (const light of disabled) light.visible=true
+    renderer.render(scene,camera)
+  }
+  try { renderer.render(scene,camera) }
+  catch (error) { restore(); throw error }
+  return {count:disabled.length,restore}
+}
+
 function readRenderStats() {
   const info = window.__dshRenderState?.renderer?.info.render
   if (!info) return undefined
@@ -81,19 +105,23 @@ function readRenderStats() {
 }
 
 export async function captureViews(page, plan, previewPass = 'beauty', timeout) {
-  if (!previewPasses.includes(previewPass)) throw new Error('previewPass must be beauty, clay or both')
+  if (!previewPasses.includes(previewPass)) throw new Error('Unknown preview pass: '+previewPass)
   await page.addStyleTag({content:'header, footer {display:none!important}'})
-  const passes = previewPass === 'both' ? ['beauty','clay'] : [previewPass]
+  const passes = previewPass === 'both' ? ['beauty','clay'] : previewPass==='lighting' ? ['beauty','fixtures-off'] : [previewPass]
   const shots = []
   for (const {id,eye,target} of plan.views) {
     await page.evaluate(id => window.studio.view(id), id)
     for (const pass of passes) {
+      const off = pass==='fixtures-off' ? await page.evaluateHandle(switchOffFixtures,plan) : null
       const restore = pass === 'clay' ? await page.evaluateHandle(applyClayPreview) : null
       try {
         const renderStats = await page.evaluate(readRenderStats)
         const data = await page.screenshot({type:'png', timeout})
-        shots.push({id, eye, target, pass, renderStats, data})
+        shots.push({id, eye, target, pass, renderStats, data, ...(off ? {fixturesDisabled:await off.evaluate(o=>o.count)} : {})})
       } finally {
+        if (off) {
+          try { await off.evaluate(o=>o.restore()) } finally { await off.dispose() }
+        }
         if (restore) {
           try { await restore.evaluate(fn => fn()) }
           finally { await restore.dispose() }

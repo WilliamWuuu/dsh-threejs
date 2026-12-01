@@ -9,11 +9,15 @@ export function buildScene({ THREE: T, scene, plan, kit }) {
   const thickness = 0.15
   const shell = new T.Group()
   shell.name = 'shell'
+  const structure = new T.Group()
+  structure.userData.rigidPart = true
+  shell.add(structure)
   scene.add(shell)
   function slab(w, h, d, x, y, z, material) {
     const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), material)
+    mesh.castShadow = mesh.receiveShadow = true
     mesh.position.set(x, y, z)
-    shell.add(mesh)
+    structure.add(mesh)
     return mesh
   }
   scene.background = new T.Color('#c5d9e1')
@@ -41,6 +45,7 @@ export function buildScene({ THREE: T, scene, plan, kit }) {
   scene.add(table.body,lamp)
   scene.add(new T.HemisphereLight('#edf4ff', '#bcaba0', 1.25))
   const sun = new T.DirectionalLight('#ffdfad', 3.4)
+  sun.userData.lightRole = 'daylight'
   sun.position.set(-1, height+1.5, back-5)
   sun.target.position.set(0, 0, 1)
   sun.castShadow = true

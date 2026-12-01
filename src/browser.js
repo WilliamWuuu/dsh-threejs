@@ -1,3 +1,4 @@
+import { inspectPhysical } from './physical.js'
 import { projectRoute } from './project-route.js'
 import { chromium } from 'playwright-core'
 import { captureRenderer, inspectGround, inspectSky } from './spatial.js'
@@ -20,8 +21,12 @@ async function check(page, plan) {
     const clipping = await page.evaluate(inspectSky,id)
     if (clipping) issues.push(clipping)
   }
-  const status = issues.length ? 'failed' : placements.unverified.length || placements.anonymous ? 'unverified' : 'passed'
-  return {status,issues, checked:{placements,
+  const {issues:physicalIssues,...physical} = await page.evaluate(inspectPhysical,{plan})
+  issues.push(...physicalIssues)
+  const pending = placements.unverified.length || placements.anonymous || physical.counts.review ||
+    physical.coverage.unresolvedPairs || physical.coverage.incomplete
+  const status = issues.length ? 'failed' : pending ? 'unverified' : 'passed'
+  return {status,issues, checked:{placements,physical,
     objects:plan.objects.length, supports:plan.objects.filter(o=>o.supportedBy).length,
     route:plan.route, ground:spatial.ground
   }}
@@ -49,7 +54,7 @@ export async function inspect({html, files, plan, preview, previewPass='beauty',
     const context = await browser.newContext({viewport:{width:960,height:640},acceptDownloads:false,serviceWorkers:'block'})
     const url = 'https://scene.invalid/'
     let served = false
-    await context.route('**/*', files ? projectRoute(files,new URL(url).origin) : route => {
+    await context.route('**/*', files ? projectRoute(files,new URL(url).origin,!preview) : route => {
       if (!served && route.request().isNavigationRequest() && route.request().url() === url) {
         served = true
         return route.fulfill({contentType:'text/html; charset=utf-8', body:html})

@@ -8,7 +8,7 @@ import { projectSnapshot, starterFiles } from './project.js'
 const [command,...args] = process.argv.slice(2)
 const starter = args[0]==='--starter'
 const [dir='examples/bedroom',mode,previewPass] = starter ? args.slice(1) : args
-if (!['build','preview','check'].includes(command)) throw new Error('Usage: node src/cli.js build|preview|check <directory or --starter type> [procedural|assets] [beauty|clay|both]')
+if (!['build','preview','check'].includes(command)) throw new Error('Usage: node src/cli.js build|preview|check <directory or --starter type> [procedural|assets] [beauty|clay|both|fixtures-off|lighting]')
 const filePath = name => path.join(dir,name)
 const io = {
   async exists(name) {

@@ -31,8 +31,8 @@ export async function startViewer({ buildScene, plan, cup }) {
       named.set(o.name, o)
     }
     if (o.isMesh) {
-      o.castShadow = o.userData.castShadow !== false
-      o.receiveShadow = true
+      if (typeof o.userData.castShadow==='boolean') o.castShadow=o.userData.castShadow
+      if (typeof o.userData.receiveShadow==='boolean') o.receiveShadow=o.userData.receiveShadow
     }
   })
   const updateMounts = createMounting(T).bind(scene,plan,named)

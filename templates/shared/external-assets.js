@@ -66,7 +66,15 @@ export async function loadModel(path, {name,heightMeters,floorContacts=false} = 
     markBaseVertices(scene,center)
   }
   let i = 0
-  scene.traverse(node=>{ node.name = name+'/'+(++i)+'/'+node.name })
+  scene.userData.rigidPart = true
+  scene.traverse(node=>{
+    node.name = name+'/'+(++i)+'/'+node.name
+    if (node.isMesh) {
+      node.receiveShadow = true
+      const materials = Array.isArray(node.material) ? node.material : [node.material]
+      node.castShadow = materials.every(m=>!m.transparent)
+    }
+  })
   // Keep original glTF transforms intact. Put the assembly origin at floor level.
   const root = new T.Group()
   root.name = name

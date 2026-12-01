@@ -1,5 +1,13 @@
 [
   {
+    "id": "written_note",
+    "label": "有文字的便签 / written maintenance note",
+    "kind": "procedural",
+    "sceneTypes": ["interior"],
+    "use": "kit.writtenNote(['工单 017', '左声道有杂音'])",
+    "orientation": "Centered in XY, front +Z, width and height in meters"
+  },
+  {
     "id": "wood",
     "label": "木纹材质 / oak wood grain",
     "kind": "procedural",

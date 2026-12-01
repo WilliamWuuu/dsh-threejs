@@ -60,6 +60,7 @@ export function createTerrain({width=80, depth=80, segments=96, elevation=()=>0,
   const {map,detail} = groundDetail(random)
   const mat = new T.MeshStandardMaterial({vertexColors:true, map, bumpMap:detail, bumpScale:0.035, roughnessMap:detail})
   const mesh = new T.Mesh(geometry,mat)
+  mesh.receiveShadow = mesh.castShadow = true
   mesh.name = 'terrain'
   mesh.userData.ground = true
 
@@ -101,6 +102,7 @@ export function scatterRocks({terrain, count=180, seed=1, minSize=0.09, maxSize=
     geometry.setAttribute('color',new T.BufferAttribute(colors,3))
     const budget = Math.floor((count+variants-1-variant)/variants)
     const batch = new T.InstancedMesh(geometry,material,budget)
+    batch.castShadow = batch.receiveShadow = true
     let placed = 0
     for (let i=0; i<budget*10 && placed<budget; i++) {
       const x=(random()-0.5)*terrain.width, z=(random()-0.5)*terrain.depth

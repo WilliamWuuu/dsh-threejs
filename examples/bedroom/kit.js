@@ -8,7 +8,9 @@ export function createKit(cup) {
     return mesh
   }
   function panel(w, h, d, material, radius = 0.025) {
-    return new T.Mesh(new RoundedBoxGeometry(w, h, d, 3, radius), material)
+    const mesh = new T.Mesh(new RoundedBoxGeometry(w, h, d, 3, radius), material)
+    mesh.castShadow = mesh.receiveShadow = true
+    return mesh
   }
   function wood(color) {
     const c = document.createElement('canvas')
@@ -88,8 +90,34 @@ export function createKit(cup) {
     const shade = new T.Mesh(new T.CylinderGeometry(0.10,0.18,0.19,40,1,true),
       new T.MeshStandardMaterial({color:'#f2dfba',side:T.DoubleSide,roughness:0.9}))
     shade.position.y = 0.35
-    body.add(contact(base,'base'),stem,shade)
+    const housing = new T.Group()
+    housing.userData.rigidPart = true
+    body.add(housing)
+    for (const mesh of [base,stem,shade]) mesh.castShadow = mesh.receiveShadow = true
+    const light = new T.PointLight('#ffe3b3',0.7,2)
+    light.userData.lightRole = 'fixture'
+    light.position.set(0,0.25,0)
+    housing.add(contact(base,'base'),stem,shade,light)
     return body
   }
-  return { panel, wood, asset, nightstand, table, tableLamp, contact }
+  function writtenNote(lines,{width=0.15,height=0.10,paper='#eee2bd',ink='#343026'}={}) {
+    if (!Array.isArray(lines) || !lines.length || lines.length>8 ||
+        !lines.every(line=>typeof line==='string' && line.trim())) throw new Error('Supply 1 to 8 nonempty lines for a written note')
+    if (![width,height].every(n=>Number.isFinite(n) && n>0)) throw new Error('Note dimensions must be positive meters')
+    const canvas=document.createElement('canvas')
+    canvas.width=512
+    canvas.height=Math.max(32,Math.min(2048,Math.round(canvas.width*height/width)))
+    const g=canvas.getContext('2d')
+    g.fillStyle=paper
+    g.fillRect(0,0,canvas.width,canvas.height)
+    g.fillStyle=ink
+    const leading=canvas.height*0.8/lines.length
+    g.font=Math.min(60,leading*0.8)+'px sans-serif'
+    g.textBaseline='middle'
+    lines.forEach((line,i)=>g.fillText(line,28,canvas.height*0.1+(i+0.5)*leading,456))
+    const map=new T.CanvasTexture(canvas)
+    map.colorSpace=T.SRGBColorSpace
+    return new T.Mesh(new T.PlaneGeometry(width,height),new T.MeshStandardMaterial({map,roughness:0.95}))
+  }
+  return { writtenNote, panel, wood, asset, nightstand, table, tableLamp, contact }
 }

@@ -6,6 +6,7 @@ export function buildScene({ THREE: T, scene, kit, plan }) {
   const plaster = material('#e1cdb7'), cream = material('#e6d9bd'), linen = material('#e8dfc9')
   const teal = material('#476963'), brass = material('#ba9254', .35)
   function put(object, parent, x,y,z, name) {
+    if (object.isMesh) object.castShadow = object.receiveShadow = true
     object.position.set(x,y,z)
     if (name) object.name = name
     parent.add(object)

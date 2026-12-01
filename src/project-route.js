@@ -15,7 +15,7 @@ const importMap = '<script type="importmap">'+JSON.stringify({imports:{
 
 // Load the saved HTML/JS directly in Chrome. An import map supplies the same
 // pinned browser modules as Vite, without executing project npm scripts on DSH.
-export function projectRoute(files,origin) {
+export function projectRoute(files,origin,traceParts=false) {
   return async route => {
     const url = new URL(route.request().url())
     if (url.origin !== origin || route.request().method() !== 'GET') return route.abort()
@@ -25,7 +25,9 @@ export function projectRoute(files,origin) {
     if (name.split('/').some(part=>!part || part.startsWith('.')) || name.includes('\\') || name.includes('\0')) return route.abort()
     const contentType = types[path.extname(name)] || 'application/octet-stream'
     let body
-    if (name.startsWith('__three/')) {
+    if (traceParts && name==='__three/trace-parts.js') {
+      body = 'import {Object3D} from "three";('+tracePlacements.toString()+')(Object3D)'
+    } else if (name.startsWith('__three/')) {
       const [,location,...parts] = name.split('/')
       const base = {build:threeBuild,addons}[location]
       if (typeof base !== 'string' || !name.endsWith('.js')) return route.abort()
@@ -34,6 +36,7 @@ export function projectRoute(files,origin) {
     } else {
       body = files.get('public/'+name) ?? files.get(name)
       if (body === undefined) return route.fulfill({status:404,body:'File not found: '+name})
+      if (traceParts && name==='scene.js') body=body.toString('utf8')+'\nimport "/__three/trace-parts.js"\n'
       if (name === 'index.html') {
         const html = body.toString('utf8')
         // Import maps must precede the first module script.
@@ -45,5 +48,21 @@ export function projectRoute(files,origin) {
       'Content-Security-Policy': "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'"
     } : {}
     return route.fulfill({contentType,headers,body})
+  }
+}
+
+// The check browser is disposable. Record add sites without modifying scene files,
+// object metadata, or the line numbers in scene.js.
+function tracePlacements(Object3D) {
+  const sites=new WeakMap()
+  globalThis.__dshPartSites=sites
+  const add=Object3D.prototype.add
+  Object3D.prototype.add=function(...children) {
+    const result=add.apply(this,children)
+    const frames=(new Error().stack ?? '').split('\n').filter(line=>line.includes('/scene.js:'))
+    const site=frames.find(line=>line.includes('buildScene')) ?? frames[0]
+    const match=site?.match(/\/scene\.js:(\d+):/)
+    if (match) for (const child of children) if (child?.isObject3D) sites.set(child,'scene.js:'+match[1])
+    return result
   }
 }

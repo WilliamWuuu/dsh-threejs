@@ -52,7 +52,7 @@ dsh --profile web
 | `scene_asset_search` | 英文 `query`，可选 `kind`（`material` 或 `model`）、`limit`、`includeImages` | 检索 Poly Haven，返回候选图、标签、实物尺寸（如有），以及可导入的规格和字节数 |
 | `scene_asset_import` | `directory`、搜索得到的 `id`，可选 `resolution`（默认 `1k`，也支持 `2k`） | 将整套材质或家具保存到素材模式项目，返回本地路径、来源、许可、校验值和复用状态 |
 | `scene_preview` | `directory`，可选 `previewPass`、`includeImages` | `beauty` 为原场景，`clay` 为中性光照灰模，`both` 为同机位配对图。每张带机位、类型及可取得的绘制次数、三角形数 |
-| `scene_check` | 同一个 `directory` | 物件支撑、障碍、真实地表采样、坡度、接触误差以及机位天空远端裁切 |
+| `scene_check` | 同一个 `directory` | 物件支撑、实体穿入、装配连接、检查覆盖、光源清单、行走障碍和地表检查 |
 
 文本模型使用默认的文字结果。对支持图像输入的模型，可以显式设置 `includeImages: true` 以接收截图。插件自身不调用模型 API。
 
@@ -154,6 +154,27 @@ scene.add(body, lamp)
 - `checked.placements.measurements` 返回物件、接触标签、目标表面和实测间隙（米，正数为悬空，负数为穿入）。默认安装容差为 1.5 厘米。检测基于普通刚性网格；实例化、蒙皮组件及自定义着色器形变的接触需要单独建模。这项检查验证指定的接触点，稳定性和承重需要另外评估。
 - `placementRole: "foundation"` 用于固定场景基准，`"free"` 用于有意悬空的物件，两者列在 `exempt`。登记为可行走表面只说明路线可以经过它。报告按独立组件和计划中的命名物件检查关系覆盖，列出未验证物件并统计未登记的匿名组件。
 - `scene_check` 的 `status` 为 `passed`（CLI 退出码 0）、`failed`（1）或 `unverified`（2）。只有通过时 `ok` 才为真。旧工程可直接预览和检查；旧的组合体包围盒检查及遗漏的关系会标为未验证。已有 Vite 工程要采用主动安装，请对照新版模板合并 `viewer.js`、`kit.js` 并补入 `mounts.js`。重复初始化会保留已有文件。
+
+### 柜上物件、固定零件和室内灯光
+
+从 0.7 开始，`scene_check` 读取实际绘制的场景，检查同一家具组下面的物件。独立移动的功放、唱片叠等各自取名，分别在计划中声明与柜顶的支撑关系。固定零件可以通过 `joinedTo` 声明装配对象。例如下面的桌架已经通过 `mount` 安装在地面上，三个 ID 分别对应实际存在的网格或组。
+
+```json
+[
+  {"id":"desk_frame","mount":{"on":"floor"}},
+  {"id":"drawer_box","joinedTo":"desk_frame"},
+  {"id":"drawer_front","joinedTo":"drawer_box"}
+]
+```
+
+`joinedTo` 检查声明的两件是否接触，允许这对零件有装配穿入。该声明不会移动零件。抽屉若要打开，还需要制作盒体、侧板和承托结构。可整件移动的物品应单独登记，即使它们在 Three.js 中同属一个父节点。
+
+- `interpenetration` 表示两个独立物件有实际重叠证据。`disconnected_joint` 指向未连接的指定零件。`detached_component` 指向一组与支撑和周围几何均隔开的零件，并给出保守的最小间隙。
+- `checked.physical.review` 列出需复核的关系。旧项目里同组零件的重叠会给出 `internal_overlap`，可按用途判断是合法接合还是两个物件穿模。检查 Vite 项目时会尽量返回添加物件的 `scene.js` 行号，重复位置合并并标出次数。
+- 几何判断使用 2 毫米容差。盒体使用分离轴测试，其他闭合网格沿采样线检查真实三角面之间的内部区间。`overlapMeters` 分别表示分离轴上的位移量或一段内部重合长度。采样未能确认的候选、未验证的连接和预算中止会反映在覆盖报告和状态中。开放曲面、实例、蒙皮及形变网格的体积受限。单个制造件可用 `userData.rigidPart=true` 标注内部接合，排除的内部范围会列入覆盖报告。把柜面上的独立物品放在这个标记之外。
+- `passed` 描述报告中实际执行的检查。检查器可以测出面板悬空，无法从一块板推断作者原本想做几层抽屉。需要传达内容的道具可用 `kit.writtenNote(['工单 017','检查唱针'])` 绘制文字。
+- 查看器保留网格的 `castShadow` 和 `receiveShadow`。自建物件按需要显式启用两项，窗玻璃和背景板可关闭投影。用 `userData.lightRole` 标记 `daylight`、`fixture`、`fill`。运行 `scene_preview(previewPass="lighting")` 可获得同机位、同曝光的原图与关闭灯具后的图，并看到关闭了几个光源。窗光、环境和补光保留。老项目里，挂在已摆放物体上的无标签点光或聚光也会按灯具处理。光源和可能遮光的天空板、透明平面列在 `checked.physical.lighting`。
+- 新检查器可以直接读取旧项目。要在旧项目的独立预览中采用新的阴影行为或便签组件，请合并新版模板的 `viewer.js` 和 `kit.js`，并显式开启需要的网格阴影。重复初始化保留已有文件。
 
 ### 地表与相机
 

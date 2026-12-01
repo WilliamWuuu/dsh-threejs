@@ -29,6 +29,8 @@ export function validatePlan(plan) {
   for (const obj of plan.objects) {
     if (obj.placementRole !== undefined && !['foundation','free'].includes(obj.placementRole)) fail('invalid placementRole on '+obj.id)
     if (obj.placementRole && (obj.mount || obj.supportedBy || obj.grounded)) fail('conflicting placement declarations on '+obj.id)
+    if (obj.joinedTo !== undefined && (!objects.has(obj.joinedTo) || obj.joinedTo===obj.id ||
+        obj.mount || obj.supportedBy || obj.grounded || obj.placementRole)) fail('invalid joint on '+obj.id)
     if (obj.mount !== undefined) {
       const m = obj.mount
       if (!m || !objects.has(m.on) || m.on===obj.id || obj.supportedBy || obj.grounded ||

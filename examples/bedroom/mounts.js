@@ -164,7 +164,7 @@ export function createMounting(T) {
     const issues = [], measurements = [], unverified = [], exempt = []
     const objects = new Map(plan.objects.map(row=>[row.id,row]))
     const independent = independentObjects(scene,plan)
-    const targets = new Set(plan.objects.map(row=>row.mount?.on ?? row.supportedBy).filter(Boolean))
+    const targets = new Set(plan.objects.map(row=>row.mount?.on ?? row.supportedBy ?? row.joinedTo).filter(Boolean))
     const reviewed = new Set()
     for (const row of plan.objects) {
       const object = scene.getObjectByName(row.id)
@@ -189,6 +189,8 @@ export function createMounting(T) {
           measurements.push(reading)
           if (reading.gapMeters===null || Math.abs(reading.gapMeters)>0.015) issues.push({kind:'mount_contact',...reading})
         }
+      } else if (row.joinedTo) {
+        reviewed.add(object) // The host checks the joint against the rendered geometry.
       } else if (row.placementRole) {
         exempt.push({object:row.id,role:row.placementRole})
         reviewed.add(object)
