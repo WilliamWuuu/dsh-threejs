@@ -24,20 +24,33 @@ export function buildScene({ THREE: T, scene, kit, plan }) {
   }
   // Plank joints and alternating grain give the floor a scale even at grazing angles.
   const boards = ['#a38465','#ac8a66','#987959','#b49674'].map(kit.wood)
+  const floor=group('floor',0,0,0)
+  box(floor,0,-.073,0,5.4,.008,6.4,oak)
   for(let i=0;i<27;i++) {
     let z=-3.2
     for(let j=0;z<3.195;j++) {
       const d=Math.min(j===0 ? .6+(i%4)*.39 : 1.95,3.2-z)
-      box(scene,-2.6+i*.2,-.035,z+d/2,.199,.068,d-.004,boards[(i+j)%4])
+      box(floor,-2.6+i*.2,-.035,z+d/2,.199,.068,d-.004,boards[(i+j)%4])
       z+=d
     }
   }
   box(scene,-2.74,1.53,0,.08,3.06,6.45,plaster)
   box(scene,2.74,1.53,0,.08,3.06,6.45,plaster)
-  box(scene,0,3.09,0,5.48,.08,6.48,cream)
-  box(scene,0,1.53,3.24,5.48,3.06,.08,plaster)
-  box(scene,1.65,1.05,3.17,1.0,2.1,.09,oak)
-  cone(scene,1.28,1.0,3.09,.035,.035,.06,brass).rotation.x=Math.PI/2
+  box(scene,0,3.09,0,5.48,.08,6.48,cream,'ceiling')
+  box(scene,-.774,1.53,3.24,3.932,3.06,.08,plaster)
+  box(scene,2.426,1.53,3.24,.628,3.06,.08,plaster)
+  box(scene,1.652,2.58,3.24,.92,.96,.08,plaster)
+  box(scene,1.65,-.035,3.90,1.90,.068,1.40,oak,'hall_floor')
+  box(scene,1.65,1.53,4.64,1.90,3.06,.08,plaster)
+  const door=box(scene,2.112,1.05,3.74,.92,2.1,.04,oak,'door_leaf')
+  door.rotation.y=-Math.PI/2
+  box(door,.33,-.03,.035,.13,.025,.03,brass,'door_handle')
+  const fixture=group('ceiling_light',0,3.05,0)
+  cone(fixture,0,-.042,0,.22,.20,.084,cream)
+  const main=put(new T.SpotLight('#ffe3b4',4,7,1.3,.7),fixture,0,-.10,0)
+  main.target.position.y=-1
+  main.userData.lightRole='fixture'
+  fixture.add(main.target)
   // A real opening between four wall pieces, plus recessed window and divided lights.
   box(scene,-1.08,1.53,-3.24,3.24,3.06,.08,plaster)
   box(scene,2.55,1.53,-3.24,.30,3.06,.08,plaster)
@@ -78,24 +91,20 @@ export function buildScene({ THREE: T, scene, kit, plan }) {
   const bed=group('bed',-1.22,0,-1.03)
   for(const x of [-.78,.78]) for(const z of [-.93,.93]) cone(bed,x,.14,z,.055,.07,.28,walnut)
   soft(bed,0,.31,0,1.89,.24,2.23,.055,oak)
-  soft(bed,0,.55,0,1.84,.30,2.18,.12,linen)
+  soft(bed,0,.55,0,1.84,.30,2.18,.12,linen,'mattress')
   soft(bed,0,.66,-1.12,1.99,1.22,.11,.05,walnut)
   for(let i=0;i<15;i++) soft(bed,-.89+i*.127,.78,-1.049,.083,.9,.028,.013,oak)
   for(const x of [-.445,.445]) {
-    const pillow=soft(bed,x,.78,-.71,.77,.19,.47,.092,cream)
-    pillow.rotation.x=.13
+    const pillow=soft(bed,x,.796,-.71,.77,.19,.47,.092,cream,x<0 ? 'sleep_left' : 'sleep_right')
     pillow.rotation.y=x*.13
   }
-  // Continuous cloth surface drapes down the mattress edges. Narrow, irregular
-  // folds break the highlight differently from the underlying mattress.
+  // The cover reaches the start of the rounded mattress edge.
   const cloth = new T.PlaneGeometry(2.10,1.49,70,50)
   cloth.rotateX(-Math.PI/2)
   const pos=cloth.attributes.position
   for(let i=0;i<pos.count;i++) {
-    const x=pos.getX(i), z=pos.getZ(i), edge=Math.max(0,(Math.abs(x)-.86)/.19)
-    const fall=Math.max(0,(z-.58)/.165)
-    pos.setXYZ(i,Math.sign(x)*(Math.min(Math.abs(x),.86)+.085*Math.sin(edge*1.55)),
-      .729-.30*edge*edge-.20*fall*fall+.017*Math.sin(14*x+2*Math.sin(z*4))+.011*Math.cos(z*16+x*5),z+.33)
+    const x=pos.getX(i)*.76, z=pos.getZ(i)*.92+.29
+    pos.setXYZ(i,x,.705+.0015*Math.sin(14*x+2*Math.sin(z*4))+.001*Math.cos(z*16+x*5),z)
   }
   cloth.computeVertexNormals()
   const weave=document.createElement('canvas')
@@ -115,8 +124,8 @@ export function buildScene({ THREE: T, scene, kit, plan }) {
   thread.colorSpace=T.SRGBColorSpace
   teal.map=thread
   teal.side=T.DoubleSide
-  bed.add(new T.Mesh(cloth,teal))
-  soft(bed,0,.751,.69,1.87,.055,.24,.026,material('#bca480'))
+  put(new T.Mesh(cloth,teal),bed,0,0,0,'bed_cover')
+  soft(bed,0,.723,.69,1.54,.034,.24,.013,material('#bca480'))
 
   const furniture = kit.nightstand()
   const cabinet = put(furniture.body,scene,.12,0,-2.0,'nightstand')

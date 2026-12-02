@@ -30,14 +30,14 @@ npm run dev
 
 ```sh
 dsh --version
-dsh plugin --profile web add /Users/wyx/Code/dsh-three-js
+dsh plugin --profile web add /Users/wyx/Code/dsh-threejs
 dsh --profile web --dump-config
 dsh --profile web
 ```
 
-配置输出应包含 `# == dsh-three-js` 和 `id: three-js-scenes`。若这台 Mac 上的 `dsh --version` 没有输出，可先执行 `export PATH="/opt/homebrew/bin:$PATH"`。本机的 Homebrew Node 26.13.1 已通过联调。
+配置输出应包含 `# == dsh-threejs` 和 `id: three-js-scenes`。若这台 Mac 上的 `dsh --version` 没有输出，可先执行 `export PATH="/opt/homebrew/bin:$PATH"`。本机的 Homebrew Node 26.13.1 已通过联调。
 
-开发时也可从仓库根目录通过 `dsh --profile web --patch ./dev.patch.yml` 加载源码。在插件已安装的配置中直接重启即可。要移除安装的 bundle，可运行 `dsh plugin --profile web remove dsh-three-js`。
+开发时也可从仓库根目录通过 `dsh --profile web --patch ./dev.patch.yml` 加载源码。在插件已安装的配置中直接重启即可。要移除安装的 bundle，可运行 `dsh plugin --profile web remove dsh-threejs`。
 
 在 DSH 里选择一个可写工作区，用自然语言描述想要的 3D 场景即可。主题、物件、氛围、机位和交付形式按需写，模型会为省略的细节选用合理默认值。
 
@@ -222,3 +222,9 @@ git log --oneline
 `scene_init(sceneType="interior")` 提供可编辑的清晨工作台。窗洞上的矩形光照亮室内，方向光提供投影，短距离 GTAO 补充接触处的遮蔽。预览与导出的工程使用同一套材质和渲染流程。室内工程的 `window-light.js` 导出 `windowLight(scene,{center,width,height})`（窗朝 +Z，尺寸为米）和可通过场景返回值启用的 `createComposer: contactShadows`。木材可用 `oakFinish(width,depth,{planks:false})` 控制纹理的物理尺寸。
 
 每个机位可在 `scene-plan.json` 指定 `fov`（垂直视场角，单位度，范围 0 到 180 的开区间）。省略时使用 63°。更新已有工程的机位功能时，合并新版 `viewer.js`。用 `previewPass="lighting"` 对比开灯和关灯，用 `both` 检查同机位成片与灰模。
+
+## 卧室生成与检查（0.9）
+
+描述卧室时会选用带可通行入口、平放睡枕和实体顶灯的卧室起点。用户可以直接描述房间风格、家具与光线。生成方案中的 `bedroom` 指定门所在的墙、门宽、门扇和把手、天花板与灯具。插件沿人体宽度和高度检查门洞，验证路线穿过门槛，并检查把手和灯座的安装。已有室内项目若带床或卧室标题，也会收到缺少入口与顶灯资料的提示。
+
+`pillows` 指定睡枕与支撑面，`drapes` 指定各块毯面、支撑面与向外方向，`foliage` 指定盆栽与相邻板件。结果列在 `checked.bedroom`。布层间距来自表面抽样；贴图叶片会按可见部分与长方体板件比较。缺少有效样本或遇到不支持的几何时，报告保留待复核状态。参见 [卧室起点](templates/bedroom/scene-plan.json)。

@@ -1,5 +1,5 @@
 export const modes = ['procedural', 'assets']
-export const sceneTypes = ['general', 'interior', 'landscape']
+export const sceneTypes = ['general', 'interior', 'bedroom', 'landscape']
 
 // The plan is shared by the viewer and the inspector. Reject ambiguous IDs early
 // so that a reported measurement always points back to exactly one declaration.
@@ -41,6 +41,22 @@ export function validatePlan(plan) {
     if (obj.supportedBy !== undefined && (!objects.has(obj.supportedBy) || obj.supportedBy === obj.id)) fail('invalid support for ' + obj.id)
     if (obj.solid !== undefined && typeof obj.solid !== 'boolean') fail('solid must be boolean on ' + obj.id)
     if (obj.grounded !== undefined && typeof obj.grounded !== 'boolean') fail('grounded must be boolean on ' + obj.id)
+  }
+  if (plan.bedroom !== undefined) {
+    const b = plan.bedroom, e = b?.entrance
+    if (!b || typeof b !== 'object' || Array.isArray(b)) fail('bedroom must describe the entrance and lighting')
+    if (e !== undefined) {
+      if (!e || !['+x','-x','+z','-z'].includes(e.wall) || !Number.isFinite(e.center) ||
+          !Number.isFinite(e.width) || e.width < 0.45 || !Number.isFinite(e.outsideDepth) || e.outsideDepth < 0.45 ||
+          Math.abs(e.center) + e.width/2 > plan.room[e.wall.endsWith('x') ? 2 : 0]/2 ||
+          !id(e.door) || !id(e.handle)) fail('invalid bedroom entrance or door part IDs')
+    }
+    for (const key of ['ceiling','ceilingLight']) if (b[key] !== undefined && !id(b[key])) fail('invalid bedroom '+key)
+    for (const key of ['pillows','drapes','foliage']) {
+      if (b[key] === undefined) continue
+      if (!Array.isArray(b[key]) || b[key].length > 32 || !b[key].every(r=>id(r?.object) && id(r.on) && r.object !== r.on &&
+          (key !== 'drapes' || ['+y','+x','-x','+z','-z'].includes(r.normal)))) fail('invalid bedroom '+key)
+    }
   }
   if (plan.ground !== undefined) {
     const ground = plan.ground

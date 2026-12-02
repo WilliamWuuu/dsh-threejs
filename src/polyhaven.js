@@ -23,7 +23,7 @@ async function download(url, limit, signal, fetcher) {
   let response
   try {
     response = await fetcher(url, {
-      headers:{'User-Agent':'dsh-three-js (Poly Haven asset importer)'}, redirect:'error', signal
+      headers:{'User-Agent':'dsh-threejs (Poly Haven asset importer)'}, redirect:'error', signal
     })
   } catch (cause) {
     signal.throwIfAborted()

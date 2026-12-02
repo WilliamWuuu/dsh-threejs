@@ -1,6 +1,14 @@
 {
   "title":"晚晴 · 卧室",
   "mode":"procedural",
+  "sceneType":"bedroom",
+  "bedroom":{
+    "entrance":{"wall":"+z","center":1.652,"width":0.92,"outsideDepth":1.4,"door":"door_leaf","handle":"door_handle"},
+    "ceiling":"ceiling","ceilingLight":"ceiling_light",
+    "pillows":[{"object":"sleep_left","on":"mattress"},{"object":"sleep_right","on":"mattress"}],
+    "drapes":[{"object":"bed_cover","on":"mattress","normal":"+y"}]
+  },
+  "ground":{"surfaces":["floor","hall_floor"]},
   "room":[5.4,3.05,6.4],
   "views":[
     {"id":"entrance","label":"门口","eye":[1.68,1.62,2.76],"target":[-0.42,0.92,-1.6]},
@@ -12,5 +20,5 @@
     {"id":"stool","solid":true},{"id":"dresser","solid":true},{"id":"cabinet_top"},{"id":"lamp","supportedBy":"cabinet_top"},
     {"id":"cup","supportedBy":"desk_top"},{"id":"desk_top"}
   ],
-  "route":[[1.68,2.76],[0.8,1.52],[0.76,-1.05],[1.1,-2.08]]
+  "route":[[1.65,3.86],[1.68,2.76],[0.8,1.52],[0.76,-1.05],[1.1,-2.08]]
 }

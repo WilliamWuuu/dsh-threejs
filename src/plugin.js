@@ -22,18 +22,20 @@ const object = {type:'object', additionalProperties:true}
 const array = items => ({type:'array', items})
 const shape = properties => ({type:'object', additionalProperties:false, properties})
 const mode = {type:'string', enum:modes}
-const sceneType = {type:'string',enum:sceneTypes,description:'Choose the starting environment independently of assets: general (neutral, default), interior (room with mounted furniture), landscape (editable terrain).'}
+const sceneType = {type:'string',enum:sceneTypes,description:'Choose the starting environment independently of assets: general (neutral, default), bedroom (walkable furnished bedroom), interior (other rooms with mounted furniture), landscape (editable terrain).'}
 const local = file => readFile(new URL(file,import.meta.url),'utf8')
 const catalog = JSON.parse(await local('../assets/catalog.json'))
 const sceneWorkflow = [
   'When the user asks for a 3D scene or describes what to build in a 3D scene conversation, build an editable Three.js project in the workspace from their natural-language brief. Choose reasonable defaults for omitted details and follow their requested composition and deliverables.',
-  'Choose interior for rooms, landscape for terrain, or general for other scenes. Choose assets when suitable external materials or models would help and the brief allows them, or procedural for a self-contained scene. Call scene_catalog for the editable example and scene_init to scaffold a new project, then use the workspace editing tools to author scene-plan.json and scene.js for the actual brief.',
+  'Choose bedroom for bedrooms, interior for other rooms, landscape for terrain, or general for other scenes. Choose assets when suitable external materials or models would help and the brief allows them, or procedural for a self-contained scene. Call scene_catalog for the editable example and scene_init to scaffold a new project, then use the workspace editing tools to author scene-plan.json and scene.js for the actual brief.',
   'In an assets project, if scene_asset_search and scene_asset_import are available, search for prominent materials and models, compare suitable candidates, and import and apply the selected assets. Request thumbnails if your model supports image input. If the source is unavailable or has no suitable match, build the missing geometry or material directly and disclose any substitution that affects the brief.',
   'Give independently movable props unique plan IDs and their own support even inside furniture groups. For fixed parts such as a drawer front, use joinedTo for a real touching part, and attach the drawer box to its frame. Leave out optional details you cannot build plausibly. Read checked.physical for interpenetration, detached islands, ambiguous internal overlaps and coverage. Resolve or report unverified checks. Use kit.writtenNote(lines) for legible notes with a purpose, or omit them. Set castShadow/receiveShadow explicitly and tag lights via userData.lightRole (daylight, fixture, fill). For interiors compare beauty against fixtures-off at the same exposure with previewPass=lighting.',
+  'For bedrooms, start from the bedroom plan. Build a real doorway and hall floor, parent the handle to the door and give the ceiling an attached visible main fixture. Include a route from outside through the doorway. Name sleep pillows and their supporting surface, blanket panels and underlying layers, and trailing plants and their shelf in the bedroom plan. Keep sleep pillows level unless requested otherwise. Shape blankets on the actual fabric beneath and turn vines over the edge before they descend. Preserve the reported unverified status whenever any coverage remains unresolved.',
   'For an interior, choose a focal subject, a motivated light source and a palette before decorating. Check a wide view for hierarchy and a close view for scale, edge highlights and contact. Use the requested camera framing, including exactly one planned view when the user requests one fixed camera. Run scene_check and render clay and beauty with scene_preview at the same planned views. With image input, inspect the renders for composition, scale and material issues. Otherwise use the check report and render diagnostics and say which visual checks remain unverified. Fix issues and rerun the checks and previews at the requested framing.',
   'Deliver the requested final beauty views and the editable project location. Summarize the actual check status and credit any imported assets used. Keep review images out of the final reply unless requested.'
 ].join('\n\n')
 const contract = [
+  'For bedroom details see the bedroom examplePlan. entrance.wall is +x/-x/+z/-z, center is the horizontal offset along that wall, width and outsideDepth are in meters. ceiling and ceilingLight name the actual ceiling mesh and lamp assembly. pillows, drapes and foliage list {object,on}; drapes also specify outward normal (+y, +/-x, +/-z). References may be named parts inside groups. Declare each sleeping pillow, supported throw panel and foliage next to solid boards.',
   'Use joinedTo:"part_id" for a fixed mechanical joint. Only that pair permits intentional penetration. Declare separate props even when parented together. Internal overlaps of unnamed pieces require review. userData.rigidPart marks the internal geometry of a single manufactured part, never a shelf with its contents. Give each mesh a meaningful name and inspect reported world coordinates.',
   'Declare mount:{on:"surface_id",at:[u,v],turn:0} for installed objects. New viewers compute their poses from the actual target mesh; default top/bottom, meters and degrees. For wall mounts use face:"front",from:"back"; ceiling mounts use face:"bottom",from:"top". Mark each physical foot/base mesh once per component via kit.contact(mesh,"local_label"). Keep the support mesh named in plan.objects. Use placementRole:"foundation" for a fixed world reference or "free" for intentionally unattached objects. Check status and checked.placements for missing relations or individual contact gaps.',
   'Choose a sceneType that suits the request. Call scene_init with that type and the chosen asset mode. Edit scene-plan.json and scene.js using DSH write/edit. Block out major forms and design viewpoints for the subject in meters.',
@@ -56,14 +58,14 @@ export function apply(ctx, config) {
       const term = args.query?.trim().toLowerCase() || ''
       const type = args.sceneType ?? 'general'
       const entries = catalog.filter(e => (args.mode==='assets' || e.kind==='procedural') &&
-        (term ? (e.id+' '+e.label).toLowerCase().includes(term) : !e.sceneTypes || e.sceneTypes.includes(type)))
+        (term ? (e.id+' '+e.label).toLowerCase().includes(term) : !e.sceneTypes || e.sceneTypes.includes(type==='bedroom' ? 'interior' : type)))
       return {mode:args.mode,entries,contract,examplePlan:await starterPlan(args.mode,type),
         ...(args.includeExample ? {exampleSource:await readStarter(type,'scene.js')} : {})}
     }
   }))
 
   ctx.tools.register(defineTool({
-    name:'scene_init', description:'Create an editable Three.js + Vite scene. Choose general, interior or landscape. Reruns add missing files and preserve existing edits.',
+    name:'scene_init', description:'Create an editable Three.js + Vite scene. Choose general, interior, bedroom or landscape. Reruns add missing files and preserve existing edits.',
     parameters:{directory:{...str,required:true,description:'Scene folder relative to session cwd'},mode:{...mode,required:true},sceneType},
     output:{schema:shape({directory:str,created:array(str),kept:array(str)}),render:text},
     async execute(args,exec) {

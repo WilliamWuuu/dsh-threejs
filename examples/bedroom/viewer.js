@@ -35,7 +35,9 @@ export async function startViewer({ buildScene, plan, cup }) {
       if (typeof o.userData.receiveShadow==='boolean') o.receiveShadow=o.userData.receiveShadow
     }
   })
-  const updateMounts = createMounting(T).bind(scene,plan,named)
+  const mounting = createMounting(T)
+  const independent = mounting.independentObjects(scene,plan)
+  const updateMounts = mounting.bind(scene,plan,named)
   updateMounts()
   scene.updateMatrixWorld(true)
   const bounds = obj => new T.Box3().setFromObject(obj, true)
@@ -73,7 +75,16 @@ export async function startViewer({ buildScene, plan, cup }) {
       .map(o => ({ id: o.id, box: bounds(named.get(o.id)) }))
   }
   function obstruction(x, z, solids) {
-    if (Math.abs(x) + radius > plan.room[0] / 2 || Math.abs(z) + radius > plan.room[2] / 2) return 'room'
+    if (Math.abs(x) + radius > plan.room[0]/2 || Math.abs(z) + radius > plan.room[2]/2) {
+      const entry = plan.bedroom?.entrance
+      if (!entry) return 'room'
+      const alongX = entry.wall.endsWith('x')
+      const tangent = alongX ? z : x
+      const outward = (entry.wall.startsWith('-') ? -1 : 1) * (alongX ? x : z)
+      const edge = plan.room[alongX ? 0 : 2]/2
+      if (Math.abs(tangent-entry.center)+radius > entry.width/2 ||
+          outward < edge-radius || outward+radius > edge+entry.outsideDepth) return 'room'
+    }
     const y = groundHeight(x,z)
     if (!Number.isFinite(y)) return 'ground'
     for (const {id, box: {min, max}} of solids) {
@@ -124,6 +135,18 @@ export async function startViewer({ buildScene, plan, cup }) {
     for (const {id, supportedBy} of plan.objects) {
       if (!named.has(id)) { issues.push({kind:'missing_object', object:id}); continue }
       if (!supportedBy || !named.has(supportedBy)) continue
+      // Vines and table aprons can extend below a declared contact. Use that contact when available.
+      const surface = named.get(supportedBy), parts = mounting.contacts(named.get(id),independent)
+      if (surface.isMesh && parts.some(p => p.mesh.userData.mountContact || p.vertex !== undefined)) {
+        const up = new T.Vector3(0,1,0), top = bounds(surface).max.y+1, ray = new T.Raycaster()
+        const readings = mounting.measure(parts,id,supportedBy,up,at=>{
+          ray.set(new T.Vector3(at.x,top,at.z),up.clone().negate())
+          return ray.intersectObject(surface,false)[0]?.point
+        })
+        for (const r of readings) if (r.gapMeters===null || Math.abs(r.gapMeters)>.015)
+          issues.push({kind:'support',object:id,supportedBy,gapMeters:r.gapMeters,contact:r.contact})
+        continue
+      }
       const item = bounds(named.get(id)), support = bounds(named.get(supportedBy))
       if (item.isEmpty() || support.isEmpty()) {
         issues.push({kind:'empty_bounds',object:id,supportedBy})

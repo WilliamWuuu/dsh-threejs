@@ -1,3 +1,4 @@
+import { inspectBedroom } from './bedroom.js'
 import { inspectPhysical } from './physical.js'
 import { projectRoute } from './project-route.js'
 import { chromium } from 'playwright-core'
@@ -23,10 +24,14 @@ async function check(page, plan) {
   }
   const {issues:physicalIssues,...physical} = await page.evaluate(inspectPhysical,{plan})
   issues.push(...physicalIssues)
-  const pending = placements.unverified.length || placements.anonymous || physical.counts.review ||
+  const isBedroom = plan.sceneType === 'bedroom' || plan.bedroom ||
+    (plan.sceneType === 'interior' && (plan.objects.some(o=>o.id==='bed') || /bedroom|卧室/i.test(plan.title ?? '')))
+  const bedroom = isBedroom ? await page.evaluate(inspectBedroom,plan) : null
+  if (bedroom) issues.push(...bedroom.issues)
+  const pending = bedroom?.review.length || placements.unverified.length || placements.anonymous || physical.counts.review ||
     physical.coverage.unresolvedPairs || physical.coverage.incomplete
   const status = issues.length ? 'failed' : pending ? 'unverified' : 'passed'
-  return {status,issues, checked:{placements,physical,
+  return {status,issues, checked:{placements,physical,...(bedroom ? {bedroom} : {}),
     objects:plan.objects.length, supports:plan.objects.filter(o=>o.supportedBy).length,
     route:plan.route, ground:spatial.ground
   }}

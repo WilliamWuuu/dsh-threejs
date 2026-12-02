@@ -11,7 +11,10 @@ import { createTerrain, scatterRocks } from '../templates/shared/landscape.js'
 import { Raycaster, Vector3 } from 'three'
 
 const read = file => readFile(new URL('../examples/bedroom/'+file,import.meta.url),'utf8')
-const plan = JSON.parse(await read('scene-plan.json'))
+const bedroomPlan = JSON.parse(await read('scene-plan.json'))
+// Synthetic and legacy scenes below use only the common plan fields.
+const {bedroom,ground,sceneType,...plan} = bedroomPlan
+plan.route = plan.route.slice(1)
 const source = await read('scene.js')
 async function render(plan,source,preview=false) {
   const doc = await buildDocument(plan,source)
@@ -63,8 +66,8 @@ test('each content hash identifies mode, plan and source; unresolved references 
 })
 for (const mode of ['procedural','assets']) {
   test(mode + ' bedroom renders, supports its furnishings and has a clear route',async()=>{
-    const report = await render({...plan,mode},source)
-    assert.deepEqual(report.checked.route,plan.route)
+    const report = await render({...bedroomPlan,mode},source)
+    assert.deepEqual(report.checked.route,bedroomPlan.route)
     assert.equal(report.checked.supports,2)
     assert.deepEqual(report.issues,[])
     assert.equal(report.status,'unverified')

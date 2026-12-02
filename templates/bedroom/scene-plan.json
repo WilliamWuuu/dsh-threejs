@@ -1,0 +1,16 @@
+{
+  "title":"清晨的橡木卧室","sceneType":"bedroom","mode":"procedural","room":[4.8,2.8,4.1],
+  "views":[
+    {"id":"doorway","label":"从门口看床","eye":[0.8,1.5,2.35],"target":[-0.55,0.95,-1.25],"fov":63},
+    {"id":"entrance","label":"从床边看入口","eye":[-1.7,1.25,-1.4],"target":[0.6,1.55,1.8],"fov":67}
+  ],
+  "objects":[{"id":"shell","placementRole":"foundation"},{"id":"floor"},{"id":"bed","supportedBy":"floor","solid":true}],
+  "bedroom":{
+    "entrance":{"wall":"+z","center":0.8,"width":0.94,"outsideDepth":1.25,"door":"door","handle":"handle"},
+    "ceiling":"ceiling","ceilingLight":"ceiling_light",
+    "pillows":[{"object":"sleep_pillow","on":"mattress"}],
+    "drapes":[{"object":"throw_top","on":"mattress","normal":"+y"}]
+  },
+  "ground":{"surfaces":["floor","hall_floor"]},
+  "route":[[0.8,2.75],[0.8,1.6],[0.55,0.25]]
+}
