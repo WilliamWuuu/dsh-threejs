@@ -2,17 +2,48 @@
 
 在 DeepSeek Harness 的对话中生成可编辑的 Three.js 场景。模型选择起点、编写空间计划与场景代码，插件用真实浏览器验证几何，并从固定机位返回灰模和最终材质图。仓库中的手写卧室用于回归测试。新工程与组件目录默认打开中性场景。
 
+## 先跑通一个场景
+
+在仓库根目录使用 Node.js 24.9+ 和 Google Chrome。下列命令生成同一个室内工作台，检查桌脚、台灯底座与通行路线，再从三个机位各导出一对成片和灰模。
+
+```sh
+npm ci
+npm run check
+node src/cli.js preview --starter interior procedural both
+```
+
+第一次检查应显示 `Scene check: passed` 并以状态码 0 结束。终端会打印工程输出路径。目录里有可编辑的 `scene.js`、`scene-plan.json`、`check.json` 和截图。进入该目录执行 `npm ci`、`npm run dev` 可打开工程。Chrome 位于自定义目录时，将 `CHROME_PATH` 设为浏览器可执行文件的绝对路径。
+
+| 工作台主视角 | 同机位灰模 |
+|---|---|
+| ![窗光下的桌面、便签和台灯](docs/images/workbench.jpg) | ![相同视点的灰模显示桌面和台灯的几何轮廓](docs/images/workbench-clay.jpg) |
+
+在 DSH 中可以从这句需求开始：“做一间带窗的工作室，把台灯放在桌面上，检查桌脚和灯座，给我可编辑工程和一张桌边成图。”上图是仓库内置起点的实际渲染。
+
+### 复现一只悬空的桌脚
+
+复制上一步输出的工程。在副本的 `scene.js` 中找到 `const table = kit.table()`，紧接着加入一行：
+
+```js
+table.body.children.find(part => part.userData.mountContact === 'front_left').position.y += 0.06
+```
+
+回到插件根目录，运行 `node src/cli.js check <副本目录>`。检查应返回 `failed`（退出码 1），并指出 `table` 的 `front_left` 与 `floor` 相距 `0.06` 米。删去新增的一行再执行同一命令，应恢复为 `passed`。
+
+## 选择起点
+
 | `sceneType` | 生成起点 | 适用场景 |
 |---|---|---|
 | `general`（默认） | 中性地面和基础光照 | 展品、装置、自定义世界。非步行场景可以使用空路线 `[]` |
 | `interior` | 带窗洞和日光的房间，四脚桌和台灯由安装关系定位 | 展厅、工作室、居住空间 |
+| `bedroom` | 带入口、床和顶灯的卧室 | 验证通行、门把手、睡枕与毯面 |
 | `landscape` | 可编辑的高度场、分层土石材质、实例化岩群、远中近三个机位 | 山谷、荒原、行星地表 |
 
 每种起点都支持 `procedural` 和 `assets`。两者控制可用素材，独立于场景类型。
 
-## 打开卧室
+## 打开手写卧室回归样例
 
-仓库里的 `examples/bedroom/` 就是一个完整的 Three.js + Vite 项目。使用 Node.js 22.12+ 或 20.19+（20.x），在场景目录里运行下列命令，再打开终端打印的本机地址。
+仓库里的 `examples/bedroom/` 是独立的 Three.js + Vite 工程。它保留了旧式组合家具，两种素材模式的检查预期均为 `unverified`（退出码 2）。如需全部通过的卧室示例，运行 `node src/cli.js check --starter bedroom`。使用 Node.js 22.12+ 或 20.19+（20.x），在场景目录里运行下列命令，再打开终端打印的本机地址。
 
 ```sh
 cd examples/bedroom
@@ -26,16 +57,19 @@ npm run dev
 
 ## 在 DSH 中使用
 
-插件支持 DSH **0.2.2-rc.1** 和 **0.2.2-rc.5**。桌面版请在插件管理中安装本地目录，选择包含本插件 `package.json` 的项目根目录。工具运行在 DSH 主机上，需要该主机可启动 Google Chrome。安装依赖后，在使用的 Web 配置中加载本地仓库并重启 DSH。
+插件支持 DSH **0.2.2-rc.1** 和 **0.2.2-rc.5**。在安装了 DSH 和 pnpm 的主机上，从本版源码根目录打包并安装。已有 `dsh-threejs-0.10.0.tgz` 的用户可在文件所在目录从第三行开始。
 
 ```sh
-dsh --version
-dsh plugin --profile web add /Users/wyx/Code/dsh-threejs
+npm ci
+npm pack
+dsh plugin --profile web add ./dsh-threejs-0.10.0.tgz
 dsh --profile web --dump-config
 dsh --profile web
 ```
 
-配置输出应包含 `# == dsh-threejs` 和 `id: three-js-scenes`。若这台 Mac 上的 `dsh --version` 没有输出，可先执行 `export PATH="/opt/homebrew/bin:$PATH"`。本机的 Homebrew Node 26.13.1 已通过联调。
+配置输出应包含 `# == dsh-threejs` 和 `id: three-js-scenes`。桌面版也可在插件管理中选择已安装依赖的源码根目录。浏览器运行在 DSH 主机上。
+
+从 0.8 升级时，先用 `dsh plugin --profile web remove dsh-three-js` 移除旧包名，再按上面的命令安装。0.9 已使用新包名，可直接安装新包并重启。已有场景可直接检查；运行时文件的合并方式见下文。
 
 开发时也可从仓库根目录通过 `dsh --profile web --patch ./dev.patch.yml` 加载源码。在插件已安装的配置中直接重启即可。要移除安装的 bundle，可运行 `dsh plugin --profile web remove dsh-threejs`。
 
@@ -96,7 +130,8 @@ my-room/
 ├── external-assets.js  # 素材模式下加载本地材质与模型
 ├── package.json        # three、vite 和 dev/build/preview 命令
 ├── package-lock.json   # npm ci 使用的锁文件
-└── public/             # scene_init 在素材模式下生成
+└── public/
+    ├── LICENSE.dsh-threejs # 模板代码的 MIT 声明，构建时复制到 dist/
     ├── models/         # cup.json 和授权说明
     └── assets/polyhaven/   # 导入后出现，内含资源和来源记录
 ```
@@ -111,6 +146,10 @@ my-room/
 - 旧版目录只有 `scene.js` 和 `scene-plan.json` 时，仍可预览和导出单文件 HTML。旧计划中的交互声明会被忽略，检查报告只包含空间结果。要补齐 Vite 文件，在原目录调用相同模式的 `scene_init`。旧代码若使用 `three/orbit` 或 `three/rounded`，请把导入改为 `three/addons/controls/OrbitControls.js` 或 `three/addons/geometries/RoundedBoxGeometry.js`。
 
 ## 检查与复现
+
+`scene_check` 和 CLI 报告中的 `summary` 汇总地表采样、确定问题和待复核对象。CLI 将摘要发到标准错误，完整 JSON 保存在输出目录。报告的 `environment` 记录插件和 Chrome 版本，新生成工程的 `package.json` 记录 `dshScene.templateVersion`。
+
+`landscape` 起点的地表与路线能够单独验证，实例化岩群会留下待复核关系，总状态预期为 `unverified`。可先看摘要中的对象名，再在 `checked.physical.coverage` 中定位几何对。
 
 ```sh
 npm test
@@ -228,3 +267,9 @@ git log --oneline
 描述卧室时会选用带可通行入口、平放睡枕和实体顶灯的卧室起点。用户可以直接描述房间风格、家具与光线。生成方案中的 `bedroom` 指定门所在的墙、门宽、门扇和把手、天花板与灯具。插件沿人体宽度和高度检查门洞，验证路线穿过门槛，并检查把手和灯座的安装。已有室内项目若带床或卧室标题，也会收到缺少入口与顶灯资料的提示。
 
 `pillows` 指定睡枕与支撑面，`drapes` 指定各块毯面、支撑面与向外方向，`foliage` 指定盆栽与相邻板件。结果列在 `checked.bedroom`。布层间距来自表面抽样；贴图叶片会按可见部分与长方体板件比较。缺少有效样本或遇到不支持的几何时，报告保留待复核状态。参见 [卧室起点](templates/bedroom/scene-plan.json)。
+
+## 许可
+
+插件源码与随工程复制的模板代码采用 [MIT 许可证](LICENSE)。生成的 Vite 工程附带 `public/LICENSE.dsh-threejs`，构建时自动复制到 `dist/`；分发包含这些代码的软件时请保留许可与版权声明。旧版单文件 HTML 在文件内嵌入运行时许可。杯子网格和 Poly Haven 素材各自保留 CC0 来源记录，Three.js 等依赖适用各自的许可证。
+
+开发、测试和验证发行包的步骤见 [贡献指南](CONTRIBUTING.md)。

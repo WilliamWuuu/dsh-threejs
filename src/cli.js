@@ -47,6 +47,7 @@ if (command !== 'build') {
   for (const shot of shots) await writeFile(path.join(out,shotFilename(shot)),shot.data)
   const report = {...result,revision,mode:plan.mode,views:shots.map(({data,...view})=>view)}
   await writeFile(path.join(out,command+'.json'),JSON.stringify(report,null,2))
+  if (report.summary) console.error(report.summary.join('\n'))
   console.log(JSON.stringify(report,null,2))
   if (!result.ok) process.exitCode=result.status==='unverified' ? 2 : 1
 }

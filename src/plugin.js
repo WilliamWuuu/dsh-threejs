@@ -125,8 +125,8 @@ export function apply(ctx, config) {
         ...(preview ? {previewPass:{type:'string',enum:previewPasses,description:'beauty (default), neutral clay, both, fixtures-off, or lighting (beauty plus fixtures-off at identical viewpoints).'},includeImages:{type:'boolean',description:'Attach image blocks for a vision-capable model. Default returns text and saved references.'}} : {})
       },
       output:{
-        schema:shape({ok:{type:'boolean'},mode,revision:str,errors:array(str),
-          ...(preview ? {views:array(object),html:object,projectDirectory:str} : {status:str,issues:array(object),checked:object})}),
+        schema:shape({ok:{type:'boolean'},mode,revision:str,environment:object,errors:array(str),
+          ...(preview ? {views:array(object),html:object,projectDirectory:str} : {status:str,summary:array(str),issues:array(object),checked:object})}),
         render(args,value) {
           const blocks = text(args,value)
           if (args.includeImages && value.views) for (const view of value.views) blocks.push({type:'image',attachment:view.image})

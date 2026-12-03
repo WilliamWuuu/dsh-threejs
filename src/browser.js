@@ -1,3 +1,5 @@
+import manifest from '../package.json' with { type: 'json' }
+import { summarizeCheck } from './report.js'
 import { inspectBedroom } from './bedroom.js'
 import { inspectPhysical } from './physical.js'
 import { projectRoute } from './project-route.js'
@@ -83,7 +85,9 @@ export async function inspect({html, files, plan, preview, previewPass='beauty',
       else record('Cannot inspect geometry: the viewer did not expose a rendered Three.js scene.')
     }
     if (!preview && errors.length) checks.status='failed'
-    return {ok:!errors.length && (preview || checks.status==='passed'), errors, ...checks, shots}
+    const environment = {pluginVersion:manifest.version, browserVersion:browser.version()}
+    const summary = preview ? {} : {summary:summarizeCheck(checks,errors)}
+    return {ok:!errors.length && (preview || checks.status==='passed'), ...summary, errors, ...checks, environment, shots}
   } finally {
     stop.removeEventListener('abort',close)
     await browser.close()

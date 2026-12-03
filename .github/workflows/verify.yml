@@ -1,0 +1,38 @@
+name: Verify plugin
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    strategy:
+      matrix:
+        dsh: ['0.2.2-rc.1', '0.2.2-rc.5']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      - name: Build the standalone example
+        working-directory: examples/bedroom
+        run: npm ci && npm run build && cmp ../../LICENSE dist/LICENSE.dsh-threejs
+      - name: Install the packed plugin into a clean host profile
+        env:
+          HOST_VERSION: ${{ matrix.dsh }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/host" "@deepseek-ai/dsh@$HOST_VERSION" pnpm@12.21.0
+          export PATH="$RUNNER_TEMP/host/node_modules/.bin:$PATH"
+          export DSH_HOME="$RUNNER_TEMP/dsh"
+          package=$(npm pack --silent)
+          dsh plugin --profile web add "$PWD/$package"
+          dsh --profile web --dump-config > "$RUNNER_TEMP/config.yml"
+          grep -F 'id: three-js-scenes' "$RUNNER_TEMP/config.yml"
+          dsh --profile web --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-dsh-${{ matrix.dsh }}
+          path: '*.tgz'

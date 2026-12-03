@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import manifest from '../package.json' with { type: 'json' }
 import { modes, sceneTypes, validatePlan } from './plan.js'
 
 const runtimeFiles = new URL('../examples/bedroom/', import.meta.url)
 const shared = new URL('../templates/shared/', import.meta.url)
-const entryFiles = ['scene-plan.json','scene.js','main.js','viewer.js','kit.js','mounts.js','package.json','package-lock.json','index.html']
+const entryFiles = ['public/LICENSE.dsh-threejs','scene-plan.json','scene.js','main.js','viewer.js','kit.js','mounts.js','package.json','package-lock.json','index.html']
 const assetFiles = ['public/models/cup.json','public/models/LICENSE.txt']
 
 export async function readStarter(sceneType, name) {
@@ -29,6 +30,11 @@ export async function starterFiles(mode, sceneType = 'general') {
       ? await readStarter(sceneType,name)
       : await readFile(new URL(name,base),'utf8')
     if (name === 'scene-plan.json') content = JSON.stringify({...JSON.parse(content),mode},null,2)+'\n'
+    if (name === 'package.json') {
+      const project = JSON.parse(content)
+      project.dshScene = { templateVersion: manifest.version }
+      content = JSON.stringify(project, null, 2) + '\n'
+    }
     files.set(name, content)
   }
   return files

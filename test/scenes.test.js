@@ -1,3 +1,4 @@
+import pluginManifest from '../package.json' with { type: 'json' }
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -58,7 +59,8 @@ test('the registered catalog filters fixed assets and supplies an editable scene
   await assert.rejects(tools.get('scene_check').execute({directory:'../other'},exec),/relative/)
 })
 test('each content hash identifies mode, plan and source; unresolved references fail early',async()=>{
-  const {revision} = await buildDocument(plan,source)
+  const {revision,html} = await buildDocument(plan,source)
+  assert.ok(html.includes(await readFile(new URL('../LICENSE',import.meta.url),'utf8')))
   assert.equal(revision,(await buildDocument(plan,source)).revision)
   assert.notEqual(revision,(await buildDocument(plan,source+'\n')).revision)
   assert.notEqual(revision,(await buildDocument({...plan,mode:'assets'},source)).revision)
@@ -71,6 +73,8 @@ for (const mode of ['procedural','assets']) {
     assert.equal(report.checked.supports,2)
     assert.deepEqual(report.issues,[])
     assert.equal(report.status,'unverified')
+    assert.ok(report.summary.some(line=>line.startsWith('Placements to review:')))
+    assert.ok(report.summary.some(line=>line.startsWith('Unresolved mesh pairs:')))
     assert.equal(report.ok,false)
   })
 }
@@ -78,6 +82,7 @@ test('a floating lamp and blocked walk produce actionable object IDs',async()=>{
   const broken = source.replace('0,.6425,0,cabinet','0,.7025,0,cabinet')
   const report = await render({...plan,route:[[1.68,2.76],[-1.22,-1.03]]},broken)
   assert.equal(report.ok,false)
+  assert.equal(report.summary[0],'Scene check: failed')
   assert.ok(report.issues.some(i=>i.object==='lamp' && i.kind==='support' && Math.abs(i.gapMeters-.06)<.001))
   assert.ok(report.issues.some(i=>i.object==='bed' && i.kind==='route'))
 })
@@ -133,14 +138,21 @@ for (const mode of ['procedural','assets']) {
     const io = sceneMemory()
     const {created} = await initScene(io,mode)
     assert.ok(created.includes('index.html'))
+    const license = await readFile(new URL('../LICENSE',import.meta.url),'utf8')
+    assert.equal((await io.read('public/LICENSE.dsh-threejs')).toString(),license)
     assert.equal(created.includes('public/models/cup.json'),mode==='assets')
     const manifest = JSON.parse(await io.read('package.json'))
     const lock = JSON.parse(await io.read('package-lock.json'))
     assert.equal(lock.packages['node_modules/vite'].version,manifest.devDependencies.vite)
     assert.equal(lock.packages['node_modules/three'].version,manifest.dependencies.three)
     const original = await readScene(io)
+    assert.ok(original.files.has('public/LICENSE.dsh-threejs'))
     const report = await inspect({...original,preview:false,config:{executablePath:process.env.CHROME_PATH}})
     assert.equal(report.ok,true,JSON.stringify(report))
+    assert.equal(manifest.dshScene.templateVersion,pluginManifest.version)
+    assert.equal(report.environment.pluginVersion,pluginManifest.version)
+    assert.ok(report.environment.browserVersion.length > 0)
+    assert.equal(report.summary[0],'Scene check: passed')
     // The saved workspace main.js, including subsequent edits, must actually run.
     io.files.set('main.js',Buffer.from("throw new Error('edited project entry')"))
     assert.deepEqual((await initScene(io,mode)).created,[])
