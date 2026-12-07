@@ -15,8 +15,15 @@
 **安装插件。** 运行 DSH 的机器需要 Node.js 24.9+、pnpm、Google Chrome，以及 `0.2.2-rc.1` 或 `0.2.2-rc.5` 版本的 DSH。
 
 ```sh
-git clone https://github.com/WilliamWuuu/dsh-threejs.git
-cd dsh-threejs
+dsh plugin --profile web add github:WilliamWuuu/dsh-threejs
+dsh --profile web
+```
+
+可运行 `dsh --profile web --dump-config`，确认输出包含 `id: three-js-scenes`。
+
+也可以在本地仓库根目录打包安装。
+
+```sh
 npm ci
 npm pack
 dsh plugin --profile web add ./dsh-threejs-0.10.0.tgz
@@ -28,6 +35,8 @@ dsh --profile web
 > 在 `workshop` 文件夹里做一间有阳光的工作室。窗边摆一张木桌，桌上放一盏台灯和一本绿色笔记本。检查桌脚有没有着地，以及从门口能不能走到桌边。给我一张从门口看的全景、一张桌面特写，还有工程目录。
 
 继续在同一段对话里说“把台灯移到桌子另一端，用刚才的两个机位再拍一次”，就能对照修改前后的画面。如果想用实拍纹理或现成的家具模型，可以让 DSH 从 [Poly Haven](https://polyhaven.com/) 选材。
+
+插件会把场景文件写入选定的工作区，并在 DSH 主机上运行 Chrome。搜索素材或首次导入素材时，DSH 主机需要能连接 Poly Haven。
 
 **打开生成的工程。** 在刚才选定的工作区中运行以下命令。
 
@@ -51,3 +60,5 @@ node src/cli.js preview --starter interior procedural both
 预期检查结果为 `Scene check: passed`。终端会打印输出目录，里面有可编辑工程、`check.json` 和三组成对的 PNG。打开 `opening.png` 和 `opening.clay.png` 即可看到上图的机位。
 
 [MIT 许可证](LICENSE) · [贡献指南](CONTRIBUTING.md)
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。

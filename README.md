@@ -15,8 +15,15 @@ The built-in workbench has three camera views. The plugin opens the scene in Chr
 **Install once.** On the machine running DSH, you'll need Node.js 24.9+, pnpm, Google Chrome, and DSH `0.2.2-rc.1` or `0.2.2-rc.5`.
 
 ```sh
-git clone https://github.com/WilliamWuuu/dsh-threejs.git
-cd dsh-threejs
+dsh plugin --profile web add github:WilliamWuuu/dsh-threejs
+dsh --profile web
+```
+
+To verify the installation, run `dsh --profile web --dump-config` and look for `id: three-js-scenes`.
+
+To install from a local checkout instead, run:
+
+```sh
 npm ci
 npm pack
 dsh plugin --profile web add ./dsh-threejs-0.10.0.tgz
@@ -28,6 +35,8 @@ dsh --profile web
 > Build a sunlit workshop in a folder called `workshop`. Put a lamp and a green notebook on a wooden table by the window. Check that the table legs touch the floor and that I can walk from the doorway to the desk. Give me a view from the doorway, a close-up of the tabletop, and the project folder.
 
 You can refine it in the same chat. Try “move the lamp to the other end of the table and render the same two views again.” For a scene with photographic textures or furniture models, ask DSH to use assets from [Poly Haven](https://polyhaven.com/).
+
+The plugin writes scene files to the selected workspace and runs Chrome on the DSH host. Searching for assets or importing them for the first time requires network access to Poly Haven from that host.
 
 **Open the result.** Run these commands from the workspace where DSH created the project.
 
@@ -51,3 +60,5 @@ node src/cli.js preview --starter interior procedural both
 Expect `Scene check: passed`. The CLI prints the output directory, which contains the editable project, `check.json`, and three pairs of PNGs. Open `opening.png` and `opening.clay.png` for the camera angle shown above.
 
 [MIT license](LICENSE) · [Contributing (中文)](CONTRIBUTING.md)
+
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
