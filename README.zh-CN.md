@@ -12,10 +12,10 @@
 
 ## 在 DSH 里生成场景
 
-**安装插件。** 运行 DSH 的机器需要 Node.js 24.9+、pnpm、Google Chrome，以及 `0.2.2-rc.1` 或 `0.2.2-rc.5` 版本的 DSH。
+**从 npm 安装插件。** 运行 DSH 的机器需要 Node.js 24.9+、pnpm、Google Chrome，以及 `0.2.2-rc.1` 或 `0.2.2-rc.5` 版本的 DSH。
 
 ```sh
-dsh plugin --profile web add github:WilliamWuuu/dsh-threejs
+dsh plugin --profile web add dsh-threejs
 dsh --profile web
 ```
 
@@ -26,7 +26,7 @@ dsh --profile web
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add ./dsh-threejs-0.10.0.tgz
+dsh plugin --profile web add ./dsh-threejs-1.0.0.tgz
 dsh --profile web
 ```
 

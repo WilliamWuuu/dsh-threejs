@@ -12,21 +12,21 @@ The built-in workbench has three camera views. The plugin opens the scene in Chr
 
 ## Create a scene in DSH
 
-**Install once.** On the machine running DSH, you'll need Node.js 24.9+, pnpm, Google Chrome, and DSH `0.2.2-rc.1` or `0.2.2-rc.5`.
+**Install from npm.** On the machine running DSH, you'll need Node.js 24.9+, pnpm, Google Chrome, and DSH `0.2.2-rc.1` or `0.2.2-rc.5`.
 
 ```sh
-dsh plugin --profile web add github:WilliamWuuu/dsh-threejs
+dsh plugin --profile web add dsh-threejs
 dsh --profile web
 ```
 
 To verify the installation, run `dsh --profile web --dump-config` and look for `id: three-js-scenes`.
 
-To install from a local checkout instead, run:
+To install from a local checkout, run these commands in the repository root.
 
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add ./dsh-threejs-0.10.0.tgz
+dsh plugin --profile web add ./dsh-threejs-1.0.0.tgz
 dsh --profile web
 ```
 
