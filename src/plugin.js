@@ -51,7 +51,7 @@ const contract = [
 ]
 const studioWorkflow = [
   'In Three.js Studio use scene_publish as you build. Publish the first runnable layout early, then publish each distinct visible change before starting the next: one main object at a time, a small group of related details, a placement edit, a material pass, a lighting adjustment, and final fixes. Supply a brief descriptive label in the user’s language each time, e.g. 搭好房间, 加入木桌, 添加台灯, 把台灯移到窗边. Keep hashes, version numbers and internal identifiers out of labels and replies. Never publish an unedited starter as progress. Continue without waiting unless asked to pause.',
-  'Use one short action per publication (up to 5 words or 10 Chinese characters). Split independent edits into separate runnable snapshots. Give selectable objects and views short labelEn and labelZh display names in the plan. For feedback on the window desk example or 窗边工作台示例 create a new interior project. For Studio feedback marked Scene V or 场景 V read scene_state before editing. Its reference describes the last submitted view and camera. Numbered selections #1, #2, ... correspond to reference.selection in order. Use it only for matching feedback. Follow the user’s description first. Resolve stale references against the latest files, respect user adjustments, and update mount coordinates for mounted objects. Publish the change before resuming the remaining brief. Publishing does not replace scene_check or scene_preview.'
+  'Use one short action per publication (up to 5 words or 10 Chinese characters). Split independent edits into separate runnable snapshots. Give selectable objects and views short labelEn and labelZh display names in the plan. Before building a new Studio scene, read scene_state. When it includes initialCamera, use that viewpoint as a composition reference, adapting the distance and target to fit the subject and respecting explicit user framing. For Studio feedback marked Scene V or 场景 V read scene_state before editing. Its reference describes the last submitted view and camera. Numbered selections #1, #2, ... correspond to reference.selection in order. Use it only for matching feedback. Follow the user’s description first. Resolve stale references against the latest files, respect user adjustments, and update mount coordinates for mounted objects. Publish the change before resuming the remaining brief. Publishing does not replace scene_check or scene_preview.'
 ].join('\n')
 
 export function apply(ctx, config) {
@@ -80,13 +80,15 @@ export function apply(ctx, config) {
     }
   }))
   ctx.tools.register(defineTool({
-    name:'scene_state', description:'Read the latest published Studio snapshot and the most recent feedback reference in this session. Workspace edits may be newer.',
+    name:'scene_state', description:'Read the initial grid camera before creating a scene, or the latest Studio snapshot and feedback reference. Workspace edits may be newer.',
     parameters:{},
-    output:{schema:shape({published:{type:'boolean'},snapshot:object,reference:object}),render:text},
+    output:{schema:shape({published:{type:'boolean'},initialCamera:object,snapshot:object,reference:object}),render:text},
     async execute(_args,exec) {
       const snapshot = studio.history(exec.agent?.id).at(-1)
       const reference = studio.reference(exec.agent?.id)
-      return snapshot ? {published:true,snapshot,...(reference && {reference})} : {published:false}
+      if (snapshot) return {published:true,snapshot,...(reference && {reference})}
+      const initialCamera = studio.initialCamera(exec.agent?.id)
+      return initialCamera ? {published:false,initialCamera} : {published:false}
     }
   }))
   ctx.tools.register(defineTool({

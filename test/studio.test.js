@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { EventEmitter } from 'node:events'
 import { chromium } from 'playwright-core'
+import { build } from 'esbuild-wasm'
 import { starterFiles, projectSnapshot } from '../src/project.js'
 import { createStudio } from '../src/studio.js'
 import { studioProjects } from '../src/studio-projects.js'
@@ -34,7 +36,12 @@ function setup(t,projectFor) {
   },projectFor)
   t.after(dispose)
   async function request(url,auth=true,body) {
-    const response = {setHeader(){},writeHead(status){this.status=status;return this},end(data){this.data=data}}
+    const response = Object.assign(new EventEmitter(),{
+      setHeader(){},
+      writeHead(status){this.status=status;return this},
+      write(data){this.data=data},
+      end(data){this.data=data}
+    })
     await handler({url,auth,method:body?'POST':'GET',headers:{'content-type':'application/json'},
       async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify(body))}
     },response)
@@ -42,6 +49,28 @@ function setup(t,projectFor) {
   }
   return {studio,request}
 }
+
+test('An empty Studio only shares the adjusted camera until a scene arrives or the session closes',async t=>{
+  const {studio,request} = setup(t)
+  const path = '/threejs-studio/'
+  const events = await request(path+'events?session=a')
+  assert.equal(events.data,'data: []\n\n')
+  assert.equal((await request(path+'example?session=a')).status,404)
+  const camera = {eye:[4,3,7],target:[0,0,0],fov:45}
+  const adjust = body=>request(path+'camera?session=a',true,body)
+  assert.equal((await adjust({camera:{}})).status,400)
+  assert.equal((await adjust({camera})).status,204)
+  assert.deepEqual(studio.initialCamera('a'),camera)
+  assert.equal(studio.initialCamera('b'),undefined)
+  events.emit('close')
+  assert.equal(studio.initialCamera('a'),undefined)
+  await request(path+'events?session=a')
+  await adjust({camera})
+  const files = await starterFiles('procedural','general')
+  await studio.publish('a',()=>projectSnapshot(files),'room','Room',new AbortController().signal)
+  await adjust({camera})
+  assert.equal(studio.initialCamera('a'),undefined)
+})
 
 test('Studio restores only a known session project and ignores browser paths',async t=>{
   const files = await starterFiles('procedural','interior')
@@ -103,6 +132,33 @@ test('Studio keeps feedback context out of labels and scopes it to a session and
   assert.equal((await request(url('a',next.id),true,{selected:null})).status,204)
   assert.equal(studio.reference('a').selected,null)
   assert.equal(studio.reference('a').revision,next.revision)
+})
+
+test('The Studio welcome bear renders locally, orbits and resets in a sized pane',async t=>{
+  const browser = await chromium.launch({channel:'chrome',executablePath:process.env.CHROME_PATH,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']})
+  t.after(()=>browser.close())
+  const page = await browser.newPage()
+  const result = await build({entryPoints:['studio/bear.js'],format:'iife',globalName:'art',
+    loader:{'.svg':'text'},bundle:true,write:false})
+  await page.setContent('<canvas style="width:360px;height:460px;color:black"></canvas>')
+  await page.addScriptTag({content:result.outputFiles[0].text})
+  await page.evaluate(()=>{
+    window.bear = art.createBear(document.querySelector('canvas'),()=>window.failed=true)
+  })
+  const canvas = page.locator('canvas')
+  await page.waitForFunction(()=>window.failed || document.querySelector('canvas').width>360)
+  assert.equal(await page.evaluate(()=>!!window.failed),false)
+  const initial = await canvas.screenshot()
+  await page.mouse.move(190,230)
+  await page.mouse.down()
+  await page.mouse.move(70,200)
+  await page.mouse.up()
+  assert.notDeepEqual(await canvas.screenshot(),initial)
+  await page.evaluate(()=>bear.reset())
+  assert.deepEqual(await canvas.screenshot(),initial)
+  await page.evaluate(()=>bear.dispose())
+  assert.equal(await page.evaluate(()=>!!window.failed),false)
 })
 
 test('Studio preserves a selected object and camera and keeps the good frame on failure',async t=>{

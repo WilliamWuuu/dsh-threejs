@@ -73,7 +73,7 @@ export function Projects({ctx,chat,blank,sessionId,useSessions,zh}) {
   </button>)
   if (!blank) return links.length ? <details className="studio-projects"><summary>{heading}</summary>{links}</details> : null
   return <>
-    {!zh && slots.title && createPortal(<span className="studio-headline">All You Touch and All You See</span>,slots.title)}
+    {!zh && slots.title && createPortal(<span className="studio-headline">All you touch and all you see.</span>,slots.title)}
     {slots.seat && links.length>0 && createPortal(<nav className="studio-projects" aria-label={heading}>
       <strong>{heading}</strong>{links}
     </nav>,slots.seat)}

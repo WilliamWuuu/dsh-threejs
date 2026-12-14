@@ -46,7 +46,6 @@ export function createViewport(container, onChange, onStatus) {
       if (data.type === 'error') return fail(String(data.message))
       if (data.type === 'loaded') {
         const same = active && active.meta.directory === pending.meta.directory
-        if (!pending.meta.directory) send(pending,{type:'view',id:'opening'})
         send(pending,{type:'restore',camera:same ? camera : null,selection:same ? selection : []})
       }
       if (data.type !== 'ready') return
@@ -55,6 +54,7 @@ export function createViewport(container, onChange, onStatus) {
       active = pending
       pending = undefined
       active.element.style.visibility = 'visible'
+      active.element.removeAttribute('aria-hidden')
       onStatus({})
     }
     if (source !== active?.element.contentWindow) return
@@ -68,25 +68,27 @@ export function createViewport(container, onChange, onStatus) {
   window.addEventListener('message',receive)
 
   async function show(session, snapshot) {
+    if (!snapshot) return
     cancel()
-    if (active && active.meta.id === snapshot?.id) return onStatus({})
+    if (active?.meta.id === snapshot.id) return onStatus({})
     controller = new AbortController()
     const {signal} = controller
     onStatus({loading:true})
     timeout = setTimeout(()=>fail('timeout'),45000)
     try {
-      const url = endpoint(session,snapshot ? 'snapshot' : 'example',snapshot?.id)
+      const url = endpoint(session,'snapshot',snapshot.id)
       const response = await fetch(url,{signal})
       if (!response.ok) throw Error('unavailable')
       const bundle = await response.json()
       if (signal.aborted) return
       const element = document.createElement('iframe')
-      const meta = snapshot ?? bundle.meta
+      const meta = snapshot
       pending = {element,meta}
       element.title = '交互式 3D 场景'
       element.sandbox = 'allow-scripts'
       element.referrerPolicy = 'no-referrer'
       element.style.visibility = 'hidden'
+      element.setAttribute('aria-hidden','true')
       element.srcdoc = documentFor(bundle,meta)
       container.append(element)
     } catch (error) {

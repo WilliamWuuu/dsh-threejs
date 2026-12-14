@@ -1,5 +1,7 @@
 import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react'
 import {createViewport, endpoint} from './viewport.js'
+import {createGrid} from './grid.js'
+import {createBear} from './bear.js'
 import {Projects, panel, projectOf, watchProjects} from './projects.jsx'
 import styles from './studio.css'
 
@@ -20,11 +22,90 @@ function itemName(meta,id,zh) {
   if (typeof name==='string' && (languageMatches(name,zh) || names?.[zh?'zh':'en'])) return name
   return Object.hasOwn(items,id) ? items[id][zh?0:1] : (zh?'物体':'Object')
 }
+function Grid({sessionId,zh,hidden=false}) {
+  const grid = useRef(null)
+  useEffect(()=>{
+    let timer,request
+    const dispose = createGrid(grid.current,camera=>{
+      clearTimeout(timer)
+      timer = setTimeout(()=>{
+        request?.abort()
+        request = new AbortController()
+        fetch(endpoint(sessionId,'camera'),{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({camera}),signal:request.signal
+        }).catch(()=>{}) // The grid remains interactive during reconnects.
+      },80)
+    })
+    return ()=>{
+      clearTimeout(timer)
+      request?.abort()
+      dispose()
+    }
+  },[sessionId])
+  const help = zh?'拖动旋转，滚轮缩放，右键拖动平移':'Drag to orbit, scroll to zoom, right-drag to pan'
+  return <canvas ref={grid} hidden={hidden} className="studio-grid" aria-label={help}/>
+}
+
+function Welcome({sessionId,zh}) {
+  const host = useRef(null)
+  const bear = useRef(null)
+  const [moving,setMoving] = useState(false)
+  // Mount the grid on first use, then preserve its framing across toggles.
+  const [grid,setGrid] = useState(null)
+  const [fallback,setFallback] = useState(false)
+  const t = (cn,en)=>zh ? cn : en
+  useEffect(()=>{
+    if (grid || fallback) return
+    const canvas = document.createElement('canvas')
+    canvas.className = 'studio-bear'
+    host.current.append(canvas)
+    try {
+      bear.current = createBear(canvas,()=>setFallback(true))
+    } catch {
+      setFallback(true)
+    }
+    return ()=>{
+      bear.current?.dispose()
+      bear.current = null
+      canvas.remove()
+    }
+  },[grid,fallback])
+  const play = moving ? t('暂停漂浮','Pause floating') : t('开始漂浮','Start floating')
+  const reset = t('恢复封面视角','Reset cover view')
+  const toggle = grid ? t('显示小熊','Show bear') : t('打开构图网格','Show framing grid')
+  if (fallback) return <Grid sessionId={sessionId} zh={zh}/>
+  return <>
+    {grid!==null && <Grid sessionId={sessionId} zh={zh} hidden={!grid}/>}
+    {!grid && <div className="studio-welcome" ref={host} role="img"
+        aria-label={t('立体小熊，拖动旋转，滚轮缩放','3D bear. Drag to orbit, scroll to zoom')}/>}
+    <div className="studio-welcome-tools">
+      {!grid && <>
+        <button title={play} aria-label={play} onClick={()=>{
+          bear.current?.motion(!moving)
+          setMoving(!moving)
+        }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={moving?'M8 5v14M16 5v14':'M6 4l13 8-13 8Z'}/></svg>
+        </button>
+        <button title={reset} aria-label={reset} onClick={()=>{bear.current?.reset(); setMoving(false)}}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg>
+        </button>
+      </>}
+      <button title={toggle} aria-label={toggle} onClick={()=>{setGrid(!grid); setMoving(false)}}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d={grid?'M5 9a3 3 0 1 1 4-4a10 10 0 0 1 6 0a3 3 0 1 1 4 4c5 9-1 12-7 12S0 18 5 9Z M8 12h.1M16 12h.1M11 15h2l-1 1Z':'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18'}/>
+        </svg>
+      </button>
+    </div>
+  </>
+}
+
 function Preview({sessionId, session, running, project, zh}) {
   const t = (cn,en)=>zh ? cn : en
   const canvas = useRef(null)
   const viewport = useRef(null)
   const [versions,setVersions] = useState([])
+  const [welcome] = useState(()=>!project)
   const [connection,setConnection] = useState('connecting')
   const [status,setStatus] = useState({})
   const [{meta,selection=[]},setScene] = useState({})
@@ -54,7 +135,6 @@ function Preview({sessionId, session, running, project, zh}) {
       setVersions(rows)
       const target = rows.at(-1)
       if (target && target.id!==seen) viewer.show(sessionId,target)
-      if (!target && !seen && !project) viewer.show(sessionId)
       if (!target && !seen && project) {
         setConnection('restoring')
         fetch(endpoint(sessionId,'restore'),{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
@@ -65,7 +145,7 @@ function Preview({sessionId, session, running, project, zh}) {
             setStatus({error:'restore'})
           })
       }
-      seen = target?.id ?? (project?'restoring':'example')
+      seen = target?.id ?? (project?'restoring':'empty')
     }
     events.onerror = ()=>setConnection('reconnecting')
     return ()=>{
@@ -92,13 +172,11 @@ function Preview({sessionId, session, running, project, zh}) {
     setReceipt('')
     try {
       const numbers = selected.map((id,i)=>'#'+(i+1)+' '+itemName(target,id,zh)).join(t('、',', '))
-      if (target.directory) {
-        const response = await fetch(endpoint(sessionId,'reference',target.id),{
-          method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selection:selected,camera:stale?reference.camera:viewport.current.camera()})
-        })
-        if (!response.ok) throw Error(response.status===404?'expired':'failed')
-      }
-      const context = target.directory ? t('场景 V','Scene V')+target.number : t('基于窗边工作台示例新建场景','Create a scene from the window desk example')
+      const response = await fetch(endpoint(sessionId,'reference',target.id),{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selection:selected,camera:stale?reference.camera:viewport.current.camera()})
+      })
+      if (!response.ok) throw Error(response.status===404?'expired':'failed')
+      const context = t('场景 V','Scene V')+target.number
       const text = note.trim()+'\n'+[context,numbers].filter(Boolean).join(' · ')
       const result = await session.prompt([{type:'text',text}],running ? 'steer' : 'queue')
       if (!result.ok) throw Error('failed')
@@ -111,24 +189,27 @@ function Preview({sessionId, session, running, project, zh}) {
     }
   }
   const send = sending?t('发送中','Sending…'):running?t('插话','Steer'):t('发送','Send')
-  const version = v=>v.directory?'V'+v.number:t('示例','Example')
+  const version = v=>'V'+v.number
+  const progress = messages[connection] || (status.loading?t('加载中…','Loading…'):running?t('生成中…','Generating…'):'')
   return <section className={'studio-preview'+(expanded?' is-expanded':'')}>
-    <div className="studio-tools">
+    {meta && <div className="studio-tools">
       <strong>{t('场景','Scene')}</strong>
-      {versions.length>0 && <select aria-label={t('预览版本','Version')} title={meta?.directory?meta.label:undefined} value={meta?.id ?? ''} onChange={e=>{
+      {versions.length>0 && <select aria-label={t('预览版本','Version')} title={meta.label} value={meta.id} onChange={e=>{
         viewport.current.show(sessionId,versions.find(v=>v.id===e.target.value))
       }}>
-        {!versions.some(v=>v.id===meta?.id) && <option value="" disabled>{t('当前画面','Current view')}</option>}
+        {!versions.some(v=>v.id===meta.id) && <option value={meta.id} disabled>{t('当前画面','Current view')}</option>}
         {versions.map(v=><option key={v.id} title={v.label} value={v.id}>{version(v)}{v===latest?t(' · 最新',' · Latest'):''}</option>)}
       </select>}
-      {meta?.directory && languageMatches(meta.label,zh) && <span className="studio-change" title={meta.label}>{meta.label}</span>}
-      {meta?.directory===null && <span>{t('窗边工作台 · 示例','Window desk · Example')}</span>}
-      <span className="studio-status" role="status">{messages[connection] || (status.loading?t('加载中…','Loading…'):running?t('生成中…','Generating…'):'')}</span>
+      {languageMatches(meta.label,zh) && <span className="studio-change" title={meta.label}>{meta.label}</span>}
+      <span className="studio-status" role="status">{progress}</span>
       <button onClick={()=>setExpanded(!expanded)}>{expanded?t('返回分屏','Split view'):t('放大','Expand')}</button>
-    </div>
+    </div>}
     <div className="studio-canvas" ref={canvas}/>
+    {!meta && welcome && <Welcome sessionId={sessionId} zh={zh}/>}
+    {!meta && !status.error && progress && connection!=='connecting' &&
+      <div className="studio-progress" role="status">{progress}</div>}
     {status.error && <div className="studio-error" role="alert">{messages[status.error] || t('无法渲染场景','Could not render scene')}
-      <button onClick={()=>status.error==='restore'?setRetry(n=>n+1):viewport.current.show(sessionId,latest)}>{t('重试','Retry')}</button>
+      <button onClick={()=>!latest?setRetry(n=>n+1):viewport.current.show(sessionId,latest)}>{t('重试','Retry')}</button>
     </div>}
     {meta && <>
       <div className="studio-tools">
@@ -155,7 +236,7 @@ function Preview({sessionId, session, running, project, zh}) {
           </button>
         })}
         <input aria-label={t('场景反馈','Scene feedback')} value={note} disabled={sending} onChange={e=>editNote(e.target.value)}
-          placeholder={meta.directory?t('告诉 AI 如何修改…','Describe your changes…'):t('基于示例创建场景…','Build from this example…')}/>
+          placeholder={t('告诉 AI 如何修改…','Describe your changes…')}/>
         {receipt && <span role="status">{messages[receipt]}</span>}
         <button type="submit" aria-label={send} title={send} disabled={sending || !note.trim()}>
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20V4M5 11l7-7 7 7"/></svg>
@@ -171,6 +252,7 @@ function Studio({sessionId,useSession,useSessions,renderFactorySlot,ctx}) {
   const project = useSessions(s=>projectOf(s.byId[sessionId]))
   const running = useSession(s=>s.running)
   const blank = useSession(s=>s.blank)
+  const openState = useSession(s=>s.openState)
   const [width,setWidth] = useState(30)
   const root = useRef(null)
   const resize = value=>setWidth(Math.max(20,Math.min(65,value)))
@@ -198,7 +280,11 @@ function Studio({sessionId,useSession,useSessions,renderFactorySlot,ctx}) {
             resize(width+(e.key==='ArrowLeft'?-4:4))
           }
         }}/>
-      <Preview key={sessionId} sessionId={sessionId} session={ctx.sessions.binding(sessionId).session} running={running} project={project} zh={zh}/>
+      {openState==='open' ?
+        <Preview key={sessionId} sessionId={sessionId} session={ctx.sessions.binding(sessionId).session} running={running} project={project} zh={zh}/> :
+        <div className="studio-preview" role="status">
+          {openState==='error' && (zh?'无法打开会话':'Unable to open session')}
+        </div>}
     </div> : <p>{zh?'请先在左侧新建或选择一个会话。':'Start or open a session in the sidebar.'}</p>}
   </div>
 }

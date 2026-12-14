@@ -26,13 +26,13 @@ To install from a local checkout, run these commands in the repository root.
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add ./dsh-threejs-1.0.1.tgz
+dsh plugin --profile web add ./dsh-threejs-1.0.2.tgz
 dsh --profile web
 ```
 
 ### Work in Three.js Studio
 
-The local package includes the Web client. Start or restart DSH Web after installation and open **Three.js Studio** in the left sidebar. The conversation takes about 30% of the workspace and the interactive preview takes the remaining 70%. Drag the divider to resize them. Narrow workspaces stack the panes. New sessions show a built-in example. Studio follows the DSH language setting for English and Chinese.
+The local package includes the Web client. Start or restart DSH Web after installation and open **Three.js Studio** in the left sidebar. The conversation takes about 30% of the workspace and the interactive preview takes the remaining 70%. Drag the divider to resize them. Narrow workspaces stack the panes. New sessions open with a monochrome 3D bear. Drag to orbit, scroll to zoom, or use the controls to animate or reset the bear. These interactions stay local. To give the agent a framing reference, choose **Show framing grid** and adjust the camera there. Right-drag to pan the grid. The first successful preview replaces the welcome screen and reveals the editing controls. Studio follows the DSH language setting for English and Chinese.
 
 Below the composer, Recent projects lists up to five other 3D projects. Each link opens the latest session for that project. Opening a session with successful scene operations from Workspaces also enters Studio. After a restart, Studio reopens the current files from the last scene directory recorded for that session.
 

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { projectSnapshot, starterFiles } from './project.js'
 import { bundleScene } from './studio-bundle.js'
 import { studioPath, validCamera, versionLimit } from '../shared/studio.js'
 
@@ -26,7 +25,7 @@ export function createStudio(maxBytes = 256*1024*1024) {
   const clients = new Map()
   const publishing = new Map()
   let bytes = 0
-  let example
+  const initialCameras = new Map()
   const history = session => entries.filter(item=>item.session === session).map(item=>item.meta)
   const reference = session => entries.find(item=>item.session===session && item.reference)?.reference
   const notify = session => {
@@ -43,6 +42,7 @@ export function createStudio(maxBytes = 256*1024*1024) {
     if (payload.length > maxBytes) throw Error('Scene exceeds the Studio preview budget')
     const meta = describe(scene,directory,label,previous)
     entries.push({session,meta,payload})
+    initialCameras.delete(session)
     bytes += payload.length
     const changed = new Set([session])
     function remove(index) {
@@ -68,12 +68,6 @@ export function createStudio(maxBytes = 256*1024*1024) {
     publishing.set(session,task)
     try { return await task }
     finally { if (publishing.get(session) === task) publishing.delete(session) }
-  }
-
-  async function loadExample() {
-    const scene = projectSnapshot(await starterFiles('procedural','interior'))
-    const meta = describe(scene,null,'窗边工作台 · 示例')
-    return JSON.stringify({meta,...await bundleScene(scene)})
   }
 
   function mount(ctx,projectFor) {
@@ -103,9 +97,8 @@ export function createStudio(maxBytes = 256*1024*1024) {
           return res.writeHead(422).end()
         }
       }
-      if (req.method==='POST' && url.pathname===studioPath+'/reference') {
-        const item = entries.find(entry=>entry.session===session && entry.meta.id===url.searchParams.get('id'))
-        if (!item) return res.writeHead(404).end()
+      const initialView = url.pathname===studioPath+'/camera'
+      if (req.method==='POST' && (initialView || url.pathname===studioPath+'/reference')) {
         if (req.headers['content-type']!=='application/json') return res.writeHead(415).end()
         let data = ''
         try {
@@ -114,12 +107,20 @@ export function createStudio(maxBytes = 256*1024*1024) {
             if (data.length>4096) return res.writeHead(413).end()
           }
           const {selected,camera,selection=selected==null ? [] : [selected]} = JSON.parse(data)
+          if (camera!=null && !validCamera(camera)) return res.writeHead(400).end()
+          const pose = camera && {eye:camera.eye,target:camera.target,fov:camera.fov}
+          if (initialView) {
+            if (!pose) return res.writeHead(400).end()
+            if (!history(session).length && [...clients.values()].includes(session)) initialCameras.set(session,pose)
+            return res.writeHead(204).end()
+          }
+          const item = entries.find(entry=>entry.session===session && entry.meta.id===url.searchParams.get('id'))
+          if (!item) return res.writeHead(404).end()
           const {directory,revision,label,objects} = item.meta
           if (!Array.isArray(selection) || selection.length>objects.length || selection.some(id=>!objects.includes(id)) ||
-              new Set(selection).size!==selection.length || (camera && !validCamera(camera))) return res.writeHead(400).end()
-          if (!entries.includes(item)) return res.writeHead(404).end()
+              new Set(selection).size!==selection.length) return res.writeHead(400).end()
           for (const entry of entries) if (entry.session===session) delete entry.reference
-          item.reference = {directory,revision,label,selected:selection[0] ?? null,selection,camera:camera && {eye:camera.eye,target:camera.target,fov:camera.fov}}
+          item.reference = {directory,revision,label,selected:selection[0] ?? null,selection,camera:pose}
           return res.writeHead(204).end()
         } catch {
           return res.writeHead(400).end()
@@ -129,21 +130,14 @@ export function createStudio(maxBytes = 256*1024*1024) {
       if (url.pathname === studioPath+'/events') {
         res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'})
         clients.set(res,session)
-        res.once('close',()=>clients.delete(res))
+        res.once('close',()=>{
+          clients.delete(res)
+          if (![...clients.values()].includes(session)) initialCameras.delete(session)
+        })
         res.write('data: '+JSON.stringify(history(session))+'\n\n')
         return
       }
       res.setHeader('Content-Type','application/json')
-      if (url.pathname === studioPath+'/example') {
-        try {
-          example ??= loadExample()
-          res.end(await example)
-        } catch {
-          example = undefined
-          res.writeHead(500).end()
-        }
-        return
-      }
       if (url.pathname === studioPath+'/snapshot') {
         const id = url.searchParams.get('id')
         const item = entries.find(entry=>entry.session === session && entry.meta.id === id)
@@ -159,8 +153,9 @@ export function createStudio(maxBytes = 256*1024*1024) {
         unregister()
         for (const client of clients.keys()) client.end()
         clients.clear()
+        initialCameras.clear()
       }
     })
   }
-  return {mount,publish,history,reference}
+  return {mount,publish,history,reference,initialCamera:session=>initialCameras.get(session)}
 }
