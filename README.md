@@ -26,9 +26,19 @@ To install from a local checkout, run these commands in the repository root.
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add ./dsh-threejs-1.0.0.tgz
+dsh plugin --profile web add ./dsh-threejs-1.0.1.tgz
 dsh --profile web
 ```
+
+### Work in Three.js Studio
+
+The local package includes the Web client. Start or restart DSH Web after installation and open **Three.js Studio** in the left sidebar. The conversation takes about 30% of the workspace and the interactive preview takes the remaining 70%. Drag the divider to resize them. Narrow workspaces stack the panes. New sessions show a built-in example. Studio follows the DSH language setting for English and Chinese.
+
+Below the composer, Recent projects lists up to five other 3D projects. Each link opens the latest session for that project. Opening a session with successful scene operations from Workspaces also enters Studio. After a restart, Studio reopens the current files from the last scene directory recorded for that session.
+
+Try “Create a workshop in `workshop`. Build the room, add a table, then add a lamp.” Type “Move the lamp to the left side of the table” below the scene. Click multiple objects and use their numbers, for example “Move #1 to the left of #2”. Click again or remove a selection chip to deselect. During generation, feedback goes to the current session as steering input for the next available step. A draft stays attached to its starting version. The model can read the most recent feedback context with `scene_state`.
+
+Studio asks the agent to call `scene_publish` with a short description after each main object, placement edit, material pass or lighting change. The version menu shows up to 24 recent previews per session as V1, V2 and so on. Hover for the change description. Switching previews only changes the display. The DSH process keeps snapshots in memory with a shared 256 MiB limit and evicts the oldest first. Version history resets on restart. Studio loads the project's `main.js` with local modules, Three.js and public assets. Run `npm run build:studio` to rebuild the browser plugin separately.
 
 **Describe your scene.** Select a writable workspace in DSH and try this prompt.
 

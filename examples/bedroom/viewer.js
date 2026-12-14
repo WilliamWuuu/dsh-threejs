@@ -171,5 +171,5 @@ export async function startViewer({ buildScene, plan, cup }) {
   window.addEventListener('resize', resize)
   resize()
   view(plan.views[0].id)
-  window.studio = { view, walkRoute, geometryIssues, updateMounts, getRenderState:() => ({THREE:T, scene, camera, renderer, render}) }
+  window.studio = { view, walkRoute, geometryIssues, updateMounts, getRenderState:() => ({THREE:T, scene, camera, controls, renderer, render}) }
 }

@@ -7,7 +7,8 @@ export async function sceneDirectory(ctx, exec, directory) {
   if (!directory?.trim() || path.isAbsolute(directory) || directory.split(/[\\/]/).includes('..'))
     throw new ToolArgsError(['directory must be relative to the current session directory'])
   const signal = exec.signal
-  const cwd = exec.agent ? await ctx.workingDirectory.ensure(exec.agent,signal) : undefined
+  const cwd = exec.agent ? await ctx.workingDirectory.ensure(exec.agent,signal) :
+    exec.session ? ctx.workingDirectory.get(exec.session) : undefined
   const resolve = file => ctx.fs.resolve(file,{cwd,signal})
   const base = await resolve('.')
   const root = await resolve(directory)

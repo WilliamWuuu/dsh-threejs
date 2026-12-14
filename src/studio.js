@@ -1,0 +1,166 @@
+import { randomUUID } from 'node:crypto'
+import { projectSnapshot, starterFiles } from './project.js'
+import { bundleScene } from './studio-bundle.js'
+import { studioPath, validCamera, versionLimit } from '../shared/studio.js'
+
+function describe(scene, directory, label, previous) {
+  const title = label?.trim() || scene.plan.title || '场景预览'
+  const change = String(title).replace(/\b[0-9a-f]{7,64}\b/gi,'').replace(/\s*[·#-]\s*$/,'').trim()
+  const count = scene.plan.objects.length
+  const delta = previous?.directory===directory ? count-previous.objects.length : 0
+  const fallback = delta>0 ? '添加了 '+delta+' 个物体' : delta<0 ? '移除了 '+(-delta)+' 个物体' : '调整场景'
+  return {
+    id:randomUUID(), directory, revision:scene.revision, number:(previous?.number ?? 0)+1,
+    label:(!label?.trim() && previous?.directory===directory ? fallback : change || fallback).slice(0,120),
+    objects:scene.plan.objects.map(o=>o.id),
+    names:Object.fromEntries(scene.plan.objects.filter(o=>o.labelEn || o.labelZh || o.label)
+      .map(o=>[o.id,{en:o.labelEn,zh:o.labelZh,label:o.label}])),
+    views:scene.plan.views.map(({id,label,labelZh,labelEn,eye,target,fov})=>({
+      id,label:String(label || '').slice(0,80),labelZh,labelEn,eye,target,fov
+    }))
+  }
+}
+
+export function createStudio(maxBytes = 256*1024*1024) {
+  const entries = []
+  const clients = new Map()
+  const publishing = new Map()
+  let bytes = 0
+  let example
+  const history = session => entries.filter(item=>item.session === session).map(item=>item.meta)
+  const reference = session => entries.find(item=>item.session===session && item.reference)?.reference
+  const notify = session => {
+    const message = 'data: '+JSON.stringify(history(session))+'\n\n'
+    for (const [response,id] of clients) if (session === id) response.write(message)
+  }
+
+  async function commit(session, scene, directory, label, signal) {
+    signal.throwIfAborted()
+    const previous = history(session).at(-1)
+    if (previous?.revision === scene.revision && previous.directory === directory) return previous
+    const payload = Buffer.from(JSON.stringify(await bundleScene(scene)))
+    signal.throwIfAborted()
+    if (payload.length > maxBytes) throw Error('Scene exceeds the Studio preview budget')
+    const meta = describe(scene,directory,label,previous)
+    entries.push({session,meta,payload})
+    bytes += payload.length
+    const changed = new Set([session])
+    function remove(index) {
+      const [old] = entries.splice(index,1)
+      bytes -= old.payload.length
+      changed.add(old.session)
+    }
+    if (history(session).length > versionLimit) remove(entries.findIndex(item=>item.session === session))
+    while (bytes > maxBytes) remove(0)
+    for (const id of changed) notify(id)
+    return meta
+  }
+
+  // Serialize reads as well as builds so a slow publication can't replace a newer one.
+  async function publish(session, read, directory, label, signal) {
+    if (!session) throw Error('Studio requires an active DSH session')
+    const previous = publishing.get(session)
+    const task = (async()=>{
+      await previous?.catch(()=>{})
+      signal.throwIfAborted()
+      return commit(session,await read(),directory,label,signal)
+    })()
+    publishing.set(session,task)
+    try { return await task }
+    finally { if (publishing.get(session) === task) publishing.delete(session) }
+  }
+
+  async function loadExample() {
+    const scene = projectSnapshot(await starterFiles('procedural','interior'))
+    const meta = describe(scene,null,'窗边工作台 · 示例')
+    return JSON.stringify({meta,...await bundleScene(scene)})
+  }
+
+  function mount(ctx,projectFor) {
+    const handler = async (req,res) => {
+      const admission = ctx.connection.admit(req)
+      if ('rejection' in admission || admission.peer !== ctx.connection.browserPeer) {
+        res.writeHead(admission.rejection ?? 403).end()
+        return
+      }
+      const url = new URL(req.url,'http://localhost')
+      const session = url.searchParams.get('session')
+      if (!session) return res.writeHead(400).end()
+      res.setHeader('Cache-Control','private, no-store')
+      res.setHeader('X-Content-Type-Options','nosniff')
+      if (req.method==='POST' && url.pathname===studioPath+'/restore') {
+        if (req.headers['content-type']!=='application/json') return res.writeHead(415).end()
+        try {
+          if (!history(session).length && !publishing.has(session)) {
+            // Never take a path from the browser. Reopen only the attached
+            // session's last scene through the original workspace checks.
+            const project = projectFor?.(session)
+            if (!project) return res.writeHead(404).end()
+            await publish(session,project.read,project.directory,undefined,project.signal)
+          } else await publishing.get(session)
+          return res.writeHead(204).end()
+        } catch {
+          return res.writeHead(422).end()
+        }
+      }
+      if (req.method==='POST' && url.pathname===studioPath+'/reference') {
+        const item = entries.find(entry=>entry.session===session && entry.meta.id===url.searchParams.get('id'))
+        if (!item) return res.writeHead(404).end()
+        if (req.headers['content-type']!=='application/json') return res.writeHead(415).end()
+        let data = ''
+        try {
+          for await (const chunk of req) {
+            data += chunk
+            if (data.length>4096) return res.writeHead(413).end()
+          }
+          const {selected,camera,selection=selected==null ? [] : [selected]} = JSON.parse(data)
+          const {directory,revision,label,objects} = item.meta
+          if (!Array.isArray(selection) || selection.length>objects.length || selection.some(id=>!objects.includes(id)) ||
+              new Set(selection).size!==selection.length || (camera && !validCamera(camera))) return res.writeHead(400).end()
+          if (!entries.includes(item)) return res.writeHead(404).end()
+          for (const entry of entries) if (entry.session===session) delete entry.reference
+          item.reference = {directory,revision,label,selected:selection[0] ?? null,selection,camera:camera && {eye:camera.eye,target:camera.target,fov:camera.fov}}
+          return res.writeHead(204).end()
+        } catch {
+          return res.writeHead(400).end()
+        }
+      }
+      if (req.method!=='GET') return res.writeHead(400).end()
+      if (url.pathname === studioPath+'/events') {
+        res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'})
+        clients.set(res,session)
+        res.once('close',()=>clients.delete(res))
+        res.write('data: '+JSON.stringify(history(session))+'\n\n')
+        return
+      }
+      res.setHeader('Content-Type','application/json')
+      if (url.pathname === studioPath+'/example') {
+        try {
+          example ??= loadExample()
+          res.end(await example)
+        } catch {
+          example = undefined
+          res.writeHead(500).end()
+        }
+        return
+      }
+      if (url.pathname === studioPath+'/snapshot') {
+        const id = url.searchParams.get('id')
+        const item = entries.find(entry=>entry.session === session && entry.meta.id === id)
+        if (item) return res.end(item.payload)
+      }
+      res.writeHead(404).end()
+    }
+    ctx.effect(()=>{
+      const unregister = ctx.webServer.register({kind:'prefix',path:studioPath,handler})
+      const timer = setInterval(()=>{ for (const client of clients.keys()) client.write(': ping\n\n') },20000)
+      return ()=>{
+        clearInterval(timer)
+        unregister()
+        for (const client of clients.keys()) client.end()
+        clients.clear()
+      }
+    })
+  }
+  return {mount,publish,history,reference}
+}

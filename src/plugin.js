@@ -8,6 +8,8 @@ import { modes, sceneTypes } from './plan.js'
 import { starterPlan, readStarter } from './project.js'
 import { polyHaven } from './polyhaven.js'
 import { previewPasses, shotFilename } from './preview.js'
+import { createStudio } from './studio.js'
+import { studioProjects } from './studio-projects.js'
 
 export const name = 'three-js-scenes'
 export const inject = ['tools', 'fs', 'workingDirectory', 'attachments', 'systemPrompt']
@@ -47,9 +49,46 @@ const contract = [
   'In assets mode, search Poly Haven via scene_asset_search using short English terms, inspect candidates and available variants, then scene_asset_import by ID. In async buildScene use loadMaterial(path,{surfaceMeters:[u,v]}) or loadModel(path,{name,floorContacts:true}) from ./external-assets.js. Set tileMeters if the source has no physical size. Use floorContacts for upright rigid furniture on a floor and register its mount in plan.objects. Inspect beauty and run scene_check after importing.',
   'Use standard three and three/addons/... imports. Load local public/models or public/textures from /models or /textures. Each scaffold includes materials.js and landscape.js. kit.asset is available in assets mode.'
 ]
+const studioWorkflow = [
+  'In Three.js Studio use scene_publish as you build. Publish the first runnable layout early, then publish each distinct visible change before starting the next: one main object at a time, a small group of related details, a placement edit, a material pass, a lighting adjustment, and final fixes. Supply a brief descriptive label in the user’s language each time, e.g. 搭好房间, 加入木桌, 添加台灯, 把台灯移到窗边. Keep hashes, version numbers and internal identifiers out of labels and replies. Never publish an unedited starter as progress. Continue without waiting unless asked to pause.',
+  'Use one short action per publication (up to 5 words or 10 Chinese characters). Split independent edits into separate runnable snapshots. Give selectable objects and views short labelEn and labelZh display names in the plan. For feedback on the window desk example or 窗边工作台示例 create a new interior project. For Studio feedback marked Scene V or 场景 V read scene_state before editing. Its reference describes the last submitted view and camera. Numbered selections #1, #2, ... correspond to reference.selection in order. Use it only for matching feedback. Follow the user’s description first. Resolve stale references against the latest files, respect user adjustments, and update mount coordinates for mounted objects. Publish the change before resuming the remaining brief. Publishing does not replace scene_check or scene_preview.'
+].join('\n')
+
 export function apply(ctx, config) {
   const lifetime = new AbortController()
   ctx.effect(()=>()=>lifetime.abort())
+  const studio = createStudio()
+  ctx.inject?.(['webServer','connection','sessions','sessionProjections'],async web=>{
+    const projects = await web.sessionProjections.register(studioProjects)
+    studio.mount(web,id=>{
+      const session = web.sessions.get(id)
+      const directory = session && projects.stateOf(session).current
+      if (!directory) return
+      const signal = lifetime.signal
+      return {directory,signal,read:async()=>readScene(await sceneDirectory(ctx,{session,signal},directory))}
+    })
+  })
+  ctx.tools.register(defineTool({
+    name:'scene_publish', description:'Publish to Three.js Studio after each runnable visual change: each main object, related detail group, placement, material or lighting edit.',
+    parameters:{directory:{...str,required:true},label:{...str,required:true,description:'One change only. Up to 5 words or 10 Chinese characters. No hashes, IDs or numbering.'}},
+    output:{schema:shape({directory:str,label:str}),render:text},
+    async execute(args,exec) {
+      const signal = AbortSignal.any([exec.signal,lifetime.signal])
+      const read = async()=>readScene(await sceneDirectory(ctx,{...exec,signal},args.directory))
+      const {directory,label} = await studio.publish(exec.agent?.id,read,args.directory,args.label,signal)
+      return {directory,label}
+    }
+  }))
+  ctx.tools.register(defineTool({
+    name:'scene_state', description:'Read the latest published Studio snapshot and the most recent feedback reference in this session. Workspace edits may be newer.',
+    parameters:{},
+    output:{schema:shape({published:{type:'boolean'},snapshot:object,reference:object}),render:text},
+    async execute(_args,exec) {
+      const snapshot = studio.history(exec.agent?.id).at(-1)
+      const reference = studio.reference(exec.agent?.id)
+      return snapshot ? {published:true,snapshot,...(reference && {reference})} : {published:false}
+    }
+  }))
   ctx.tools.register(defineTool({
     name:'scene_catalog', description:'Find procedural components or versioned individual assets and get the scene authoring contract before writing a Three.js world.',
     parameters:{mode:{...mode,required:true},sceneType,query:{...str,description:'Optional keyword such as terrain, 岩石 or cup'},includeExample:{type:'boolean',description:'Include editable code for the chosen starting environment.'}},
@@ -164,6 +203,8 @@ export function apply(ctx, config) {
     name:'three-js-scenes:authoring',
     order:8000,
     text:({scope,toolSet}) => ['scene_catalog','scene_init','scene_check','scene_preview']
-      .every(tool => ctx.tools.get(tool,scope,toolSet)) ? sceneWorkflow : ''
+      .every(tool => ctx.tools.get(tool,scope,toolSet))
+        ? [sceneWorkflow,ctx.get?.('webServer') && ctx.tools.get('scene_publish',scope,toolSet) ? studioWorkflow : ''].join('\n')
+        : ''
   })
 }
