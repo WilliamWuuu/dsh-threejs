@@ -12,7 +12,10 @@ async function run(edit,preview=false) {
   files.set('scene-plan.json',JSON.stringify(plan))
   files.set('scene-brief.json',JSON.stringify(brief))
   const project=projectSnapshot(new Map([...files].map(([name,value])=>[name,Buffer.from(value)])))
-  return inspect({...project,preview,previewPass:'review',config:{executablePath:process.env.CHROME_PATH}})
+  const result=await inspect({...project,preview,previewPass:'review',config:{executablePath:process.env.CHROME_PATH}})
+  // A browser error can prevent checks from producing any issues or measurements.
+  assert.deepEqual(result.errors,[])
+  return result
 }
 
 test('independent constraints survive missing props, support labels and collision flags',async()=>{
@@ -24,7 +27,7 @@ test('independent constraints survive missing props, support labels and collisio
       .replace('kit.table()','kit.table({height:2.1})')
       .replace('scene.add(table.body,lamp)','delete table.body.children[1].userData.mountContact;scene.add(table.body)'))
   })
-  assert.equal(result.status,'failed',JSON.stringify(result.errors))
+  assert.equal(result.status,'failed',JSON.stringify(result.summary))
   for (const kind of ['object_height','contact_count','collision_policy','required_object_missing','route_too_far'])
     assert.ok(result.issues.some(i=>i.kind===kind),kind+' '+JSON.stringify(result.issues))
 })
@@ -52,7 +55,7 @@ test('an empty camera and an unlit subject are different diagnoses',async()=>{
     files.set('scene.js',files.get('scene.js').replace('return {createComposer',
       'scene.traverse(o=>{if(o.isLight)o.intensity=0});scene.environmentIntensity=0;return {createComposer'))
   })
-  assert.equal(result.status,'unverified',JSON.stringify(result.issues))
+  assert.equal(result.status,'unverified',JSON.stringify(result.summary))
   const opening=result.checked.quality.views.find(v=>v.view==='opening')
   assert.ok(opening.suggestedTarget.every(Number.isFinite))
   assert.ok(opening.suggestedView?.subjects.every(s=>s.pixels>=4),JSON.stringify(opening))

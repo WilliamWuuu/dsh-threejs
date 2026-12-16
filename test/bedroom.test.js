@@ -10,7 +10,8 @@ test('the bedroom starter verifies in the real viewer; the door, lamp, handle an
   const snapshot=()=>projectSnapshot(new Map([...files].map(([k,v])=>[k,Buffer.from(v)])))
   const config={executablePath:process.env.CHROME_PATH}
   const good=await inspect({...snapshot(),config})
-  assert.equal(good.status,'passed',JSON.stringify(good.issues))
+  assert.deepEqual(good.errors,[])
+  assert.equal(good.status,'passed',JSON.stringify(good.summary))
   const source=files.get('scene.js').replace('  const lamp=new',`
   box(shell,'wall_across_opening',e.center,1,-z,e.width,2,.12,wall)
   scene.attach(door.getObjectByName('handle'))
@@ -35,6 +36,7 @@ test('the bedroom starter verifies in the real viewer; the door, lamp, handle an
   }
   windowLight(scene,`))
   const broken=await inspect({...snapshot(),config})
+  assert.deepEqual(broken.errors,[])
   assert.equal(broken.checked.bedroom.measurements.find(m=>m.object==='test_plant')?.leavesInside,1)
   const kinds=broken.issues.map(i=>i.kind)
   for(const k of ['bedroom_handle_detached','bedroom_doorway_blocked','bedroom_ceiling_fixture_detached','bedroom_sleep_pillow_tilt','bedroom_fabric_contact'])
