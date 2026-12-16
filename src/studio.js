@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { bundleScene } from './studio-bundle.js'
 import { studioPath, validCamera, versionLimit } from '../shared/studio.js'
 
@@ -22,9 +22,48 @@ function describe(scene, directory, label, previous) {
 
 export function createStudio(maxBytes = 256*1024*1024) {
   const entries = []
+  let bytes = 0
+  // Intern the encoded public assets across revisions, preserving the original
+  // JSON wire format and the admission checks on each individual snapshot.
+  const resources = new Map()
+  function retain(bundle) {
+    const source=Buffer.from('{"source":'+JSON.stringify(bundle.source)+',"assets":{')
+    const parts=[source], refs=[]
+    let own=source.length
+    for (const [name,url] of Object.entries(bundle.assets)) {
+      const key=createHash('sha256').update(url).digest('hex')
+      const label=Buffer.from((refs.length?',':'')+JSON.stringify(name)+':')
+      const resource=resources.get(key) ?? {key,bytes:Buffer.from(JSON.stringify(url)),refs:0}
+      resource.refs++
+      if (resource.refs===1) {
+        resources.set(key,resource)
+        bytes+=resource.bytes.length
+      }
+      refs.push(resource)
+      parts.push(label,resource.bytes)
+      own+=label.length
+    }
+    parts.push(Buffer.from('}}'))
+    own+=2
+    function release() {
+      for (const resource of refs) {
+        resource.refs--
+        if (resource.refs) continue
+        resources.delete(resource.key)
+        bytes-=resource.bytes.length
+      }
+      bytes-=own
+    }
+    bytes+=own
+    const size=parts.reduce((n,part)=>n+part.length,0)
+    if (size>maxBytes) {
+      release()
+      throw Error('Scene exceeds the Studio preview budget')
+    }
+    return {parts,size,release}
+  }
   const clients = new Map()
   const publishing = new Map()
-  let bytes = 0
   const initialCameras = new Map()
   const history = session => entries.filter(item=>item.session === session).map(item=>item.meta)
   const reference = session => entries.find(item=>item.session===session && item.reference)?.reference
@@ -37,17 +76,15 @@ export function createStudio(maxBytes = 256*1024*1024) {
     signal.throwIfAborted()
     const previous = history(session).at(-1)
     if (previous?.revision === scene.revision && previous.directory === directory) return previous
-    const payload = Buffer.from(JSON.stringify(await bundleScene(scene)))
+    const bundle = await bundleScene(scene)
     signal.throwIfAborted()
-    if (payload.length > maxBytes) throw Error('Scene exceeds the Studio preview budget')
     const meta = describe(scene,directory,label,previous)
-    entries.push({session,meta,payload})
+    entries.push({session,meta,payload:retain(bundle)})
     initialCameras.delete(session)
-    bytes += payload.length
     const changed = new Set([session])
     function remove(index) {
       const [old] = entries.splice(index,1)
-      bytes -= old.payload.length
+      old.payload.release()
       changed.add(old.session)
     }
     if (history(session).length > versionLimit) remove(entries.findIndex(item=>item.session === session))
@@ -141,7 +178,7 @@ export function createStudio(maxBytes = 256*1024*1024) {
       if (url.pathname === studioPath+'/snapshot') {
         const id = url.searchParams.get('id')
         const item = entries.find(entry=>entry.session === session && entry.meta.id === id)
-        if (item) return res.end(item.payload)
+        if (item) return res.end(Buffer.concat(item.payload.parts,item.payload.size))
       }
       res.writeHead(404).end()
     }

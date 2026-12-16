@@ -68,20 +68,23 @@ function morningSky() {
   return texture
 }
 
-export function windowLight(scene, {center, width, height}) {
+export function windowLight(scene, {center, width, height, inward=new T.Vector3(0,0,1)}) {
   RectAreaLightUniformsLib.init()
   scene.background = morningSky()
   scene.environment = scene.background
-  scene.environmentIntensity = 0.16
+  scene.environmentIntensity = 0.26
   const daylight = new T.RectAreaLight('#dee9ff', 4.2, width, height)
   daylight.position.copy(center)
-  daylight.lookAt(center.x,center.y,center.z+1)
+  const normal=inward.clone().normalize()
+  const across=new T.Vector3().crossVectors(daylight.up,normal).normalize()
+  daylight.lookAt(center.clone().add(normal))
   daylight.userData.lightRole = 'daylight'
   const fill = new T.HemisphereLight('#d9e4ef','#c4a590',0.38)
   fill.userData.lightRole = 'fill'
-  const sun = new T.DirectionalLight('#fff1da',0.78)
+  const sun = new T.DirectionalLight('#fff0d6',1.08)
   sun.userData.lightRole = 'daylight'
-  sun.position.copy(center).add(new T.Vector3(-1.4,1.6,-3))
+  sun.position.copy(center).addScaledVector(across,-1.4).addScaledVector(normal,-3)
+  sun.position.y+=1.6
   sun.target.position.copy(center)
   sun.castShadow = true
   const reach = Math.max(width,height)
@@ -95,6 +98,10 @@ export function windowLight(scene, {center, width, height}) {
 // Keep the contact radius in world metres so a close-up and a wide shot agree.
 export function contactShadows(renderer, scene, camera) {
   const composer = new EffectComposer(renderer)
+  // MSAA on the canvas alone does not cover the off-screen beauty pass.
+  for (const rt of [composer.renderTarget1,composer.renderTarget2]) {
+    rt.samples=Math.min(2,renderer.capabilities.maxSamples)
+  }
   composer.addPass(new RenderPass(scene, camera))
   const ao = new GTAOPass(scene,camera,1,1,undefined,{radius:0.14,samples:8},{samples:8})
   ao.blendIntensity = 0.58

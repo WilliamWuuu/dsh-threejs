@@ -85,18 +85,48 @@ export function createKit(cup) {
     const brass = new T.MeshStandardMaterial({color:'#9e7e54',metalness:0.48,roughness:0.38})
     const base = new T.Mesh(new T.CylinderGeometry(0.105,0.12,0.036,36),brass)
     base.position.y = 0.018
-    const stem = new T.Mesh(new T.CylinderGeometry(0.012,0.016,0.32,24),brass)
-    stem.position.y = 0.19
-    const shade = new T.Mesh(new T.CylinderGeometry(0.10,0.18,0.19,40,1,true),
+    const stem = new T.Mesh(new T.CylinderGeometry(0.012,0.016,0.26,24),brass)
+    stem.position.y = 0.157
+    const segments=120
+    const shade = new T.Mesh(new T.CylinderGeometry(0.10,0.18,0.19,segments,1,true),
       new T.MeshStandardMaterial({color:'#f2dfba',side:T.DoubleSide,roughness:0.9}))
+    shade.userData.lampShade = true
+    shade.userData.fixtureGlow = true
+    const rim=shade.geometry.attributes.position
+    for (let i=0;i<rim.count;i++) {
+      const r=(i%(segments+1))%2 ? .994 : 1.006
+      rim.setXYZ(i,rim.getX(i)*r,rim.getY(i),rim.getZ(i)*r)
+    }
+    shade.geometry.computeVertexNormals()
     shade.position.y = 0.35
     const housing = new T.Group()
     housing.userData.rigidPart = true
     body.add(housing)
     for (const mesh of [base,stem,shade]) mesh.castShadow = mesh.receiveShadow = true
-    const light = new T.PointLight('#ffe3b3',0.7,2)
+    for (const [radius,y] of [[.10,.443],[.18,.257],[.115,.012]]) {
+      const lip=new T.Mesh(new T.TorusGeometry(radius,.0023,8,72),brass)
+      lip.rotation.x=Math.PI/2
+      lip.position.y=y
+      housing.add(lip)
+    }
+    const socket=new T.Mesh(new T.CylinderGeometry(.026,.021,.045,32),brass)
+    socket.position.y=.295
+    const bulb=new T.Mesh(new T.SphereGeometry(.032,24,16),new T.MeshStandardMaterial({
+      color:'#fff4dc',emissive:'#ffca80',emissiveIntensity:2
+    }))
+    bulb.position.y=.344
+    bulb.userData.fixtureGlow=true
+    for (let i=0;i<3;i++) {
+      const a=i*Math.PI*2/3
+      const wire=new T.Mesh(new T.CylinderGeometry(.0018,.0018,.16,8),brass)
+      wire.position.set(.102*Math.cos(a),.277,.102*Math.sin(a))
+      wire.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(Math.cos(a),-.26,Math.sin(a)).normalize())
+      housing.add(wire)
+    }
+    housing.add(socket,bulb)
+    const light = new T.PointLight('#ffdfaa',0.95,2)
     light.userData.lightRole = 'fixture'
-    light.position.set(0,0.25,0)
+    light.position.set(0,0.326,0)
     housing.add(contact(base,'base'),stem,shade,light)
     return body
   }

@@ -141,7 +141,6 @@ export function inspectGround({plan,engine}) {
 }
 
 export function inspectSky(viewId) {
-  window.studio.view(viewId)
   const {THREE:T,scene,camera} = window.__dshRenderState
   const skies = [], blockers = []
   scene.traverseVisible(o => {
@@ -154,6 +153,7 @@ export function inspectSky(viewId) {
     else if (materials.every(m=>m.visible && !m.transparent && !m.alphaTest)) blockers.push(o)
   })
   if (!skies.length) return null
+  window.studio.view(viewId)
   const ray = new T.Raycaster()
   for (const y of [0,0.45,0.9]) for (const x of [0,-0.9,0.9,-0.45,0.45]) {
     ray.setFromCamera({x,y},camera)

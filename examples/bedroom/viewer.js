@@ -59,13 +59,15 @@ export async function startViewer({ buildScene, plan, cup }) {
     camera.updateProjectionMatrix()
     render()
   }
+  let selectingView = false
   function view(id) {
     const v = plan.views.find(v => v.id === id)
     camera.fov = v.fov ?? 63
     camera.updateProjectionMatrix()
     camera.position.fromArray(v.eye)
     controls.target.fromArray(v.target)
-    controls.update()
+    selectingView = true
+    try { controls.update() } finally { selectingView = false }
     render()
     for (const button of document.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', String(button.dataset.view === id))
   }
@@ -167,7 +169,7 @@ export async function startViewer({ buildScene, plan, cup }) {
     button.onclick = () => view(v.id)
     document.querySelector('nav').append(button)
   }
-  controls.addEventListener('change', render)
+  controls.addEventListener('change', () => { if (!selectingView) render() })
   window.addEventListener('resize', resize)
   resize()
   view(plan.views[0].id)

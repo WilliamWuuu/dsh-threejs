@@ -1,3 +1,7 @@
+import { aliases } from './knowledge.js'
+import { inspectSemantics } from './semantics.js'
+import { inspectBrief, validateBrief } from './brief.js'
+import { measureView } from './visual.js'
 import manifest from '../package.json' with { type: 'json' }
 import { summarizeCheck } from './report.js'
 import { inspectBedroom } from './bedroom.js'
@@ -8,7 +12,7 @@ import { captureRenderer, inspectGround, inspectSky } from './spatial.js'
 import { captureViews } from './preview.js'
 import { createMounting } from '../examples/bedroom/mounts.js'
 
-async function check(page, plan) {
+async function check(page, plan, brief, views) {
   const issues = await page.evaluate(hasRoute => [...studio.geometryIssues(), ...(hasRoute ? studio.walkRoute() : [])],plan.route.length > 0)
   const three = await page.evaluateHandle(()=>window.__dshRenderState.THREE)
   const inspector = await page.evaluateHandle(createMounting,three)
@@ -30,17 +34,35 @@ async function check(page, plan) {
     (plan.sceneType === 'interior' && (plan.objects.some(o=>o.id==='bed') || /bedroom|卧室/i.test(plan.title ?? '')))
   const bedroom = isBedroom ? await page.evaluate(inspectBedroom,plan) : null
   if (bedroom) issues.push(...bedroom.issues)
-  const pending = bedroom?.review.length || placements.unverified.length || placements.anonymous || physical.counts.review ||
+  const quality=brief ? await page.evaluate(inspectBrief,{brief,plan,aliases,measurements:placements.measurements}) : null
+  if (quality) {
+    issues.push(...quality.issues)
+    delete quality.issues
+    quality.semantic=inspectSemantics(brief,plan,quality.inventory,quality.review)
+    delete quality.inventory
+    quality.views=views
+    for (const view of views) {
+      issues.push(...view.issues)
+      quality.review.push(...view.review)
+      delete view.issues
+      delete view.review
+    }
+  }
+  const pending = quality?.review.length || bedroom?.review.length || placements.unverified.length || placements.anonymous || physical.counts.review ||
     physical.coverage.unresolvedPairs || physical.coverage.incomplete
   const status = issues.length ? 'failed' : pending ? 'unverified' : 'passed'
-  return {status,issues, checked:{placements,physical,...(bedroom ? {bedroom} : {}),
+  return {status,issues, checked:{placements,physical,...(quality && {quality}),...(bedroom ? {bedroom} : {}),
     objects:plan.objects.length, supports:plan.objects.filter(o=>o.supportedBy).length,
     route:plan.route, ground:spatial.ground
   }}
 }
 // Serve a bounded project snapshot or a legacy standalone document to a fresh browser.
-export async function inspect({html, files, plan, preview, previewPass='beauty', config = {}, signal}) {
+export async function inspect({html, files, plan, preview, previewPass='beauty', quality='standard', config = {}, signal}) {
   signal?.throwIfAborted()
+  const checking=!preview || previewPass==='review'
+  const body=checking && files?.get('scene-brief.json')
+  const brief=body ? validateBrief(JSON.parse(body.toString())) : undefined
+  const audit={rules:brief?.views ?? [],views:[]}
   const timeout = config.timeoutMs ?? 45000
   const deadline = AbortSignal.timeout(timeout)
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline
@@ -58,10 +80,10 @@ export async function inspect({html, files, plan, preview, previewPass='beauty',
   }
   try {
     stop.throwIfAborted()
-    const context = await browser.newContext({viewport:{width:960,height:640},acceptDownloads:false,serviceWorkers:'block'})
+    const context = await browser.newContext({viewport:{width:960,height:640},deviceScaleFactor:quality==='final'?2:1,acceptDownloads:false,serviceWorkers:'block'})
     const url = 'https://scene.invalid/'
     let served = false
-    await context.route('**/*', files ? projectRoute(files,new URL(url).origin,!preview) : route => {
+    await context.route('**/*', files ? projectRoute(files,new URL(url).origin,checking) : route => {
       if (!served && route.request().isNavigationRequest() && route.request().url() === url) {
         served = true
         return route.fulfill({contentType:'text/html; charset=utf-8', body:html})
@@ -80,14 +102,20 @@ export async function inspect({html, files, plan, preview, previewPass='beauty',
     let checks = {}
     if (!errors.length) {
       await page.evaluate(captureRenderer,plan.views[0].id)
-      if (preview) shots = await captureViews(page,plan,previewPass,timeout)
-      else if (await page.evaluate(()=>!!window.__dshRenderState)) checks = await check(page,plan)
-      else record('Cannot inspect geometry: the viewer did not expose a rendered Three.js scene.')
+      if (preview) shots = await captureViews(page,plan,previewPass,timeout,audit)
+      if (checking) {
+        if (await page.evaluate(()=>!!window.__dshRenderState)) {
+          if (!preview) for (const rule of audit.rules) {
+            if (plan.views.some(v=>v.id===rule.id)) audit.views.push(await page.evaluate(measureView,{id:rule.id,rule}))
+          }
+          checks = await check(page,plan,brief,audit.views)
+        } else record('Cannot inspect geometry: the viewer did not expose a rendered Three.js scene.')
+      }
     }
-    if (!preview && errors.length) checks.status='failed'
-    const environment = {pluginVersion:manifest.version, browserVersion:browser.version()}
-    const summary = preview ? {} : {summary:summarizeCheck(checks,errors)}
-    return {ok:!errors.length && (preview || checks.status==='passed'), ...summary, errors, ...checks, environment, shots}
+    if (checking && errors.length) checks.status='failed'
+    const environment = {pluginVersion:manifest.version, browserVersion:browser.version(),quality}
+    const summary = !checking ? {} : {summary:summarizeCheck(checks,errors)}
+    return {ok:!errors.length && (!checking || checks.status==='passed'), ...summary, errors, ...checks, environment, shots}
   } finally {
     stop.removeEventListener('abort',close)
     await browser.close()

@@ -1,4 +1,6 @@
-export const previewPasses = ['beauty', 'clay', 'both', 'fixtures-off', 'lighting']
+import { measureView } from './visual.js'
+
+export const previewPasses = ['review', 'beauty', 'clay', 'both', 'fixtures-off', 'lighting']
 
 export const shotFilename = ({id, pass}) => pass === 'clay' || pass === 'fixtures-off' ? id+'.'+pass+'.png' : id+'.png'
 
@@ -78,11 +80,16 @@ function applyClayPreview() {
 
 // Prefer the author's light role. Older scenes often attach the bulb and its
 // spot/point lights directly to a planned lamp or other movable fixture.
-function switchOffFixtures(plan) {
+function switchOffFixtures({plan,measure}) {
   const {scene,camera,renderer, render = () => renderer.render(scene,camera)} = window.__dshRenderState
   const movable = new Set(plan.objects.filter(o=>o.mount || o.grounded || o.supportedBy).map(o=>o.id))
   const disabled = []
+  const emissive = new Map()
   scene.traverseVisible(node=>{
+    if (node.userData.fixtureGlow && node.material?.emissive && !emissive.has(node.material)) {
+      emissive.set(node.material,node.material.emissiveIntensity)
+      node.material.emissiveIntensity=0
+    }
     if (!node.isLight) return
     let fixture = node.userData.lightRole === 'fixture'
     if (!node.userData.lightRole && (node.isSpotLight || node.isPointLight)) {
@@ -91,11 +98,32 @@ function switchOffFixtures(plan) {
     if (fixture) disabled.push(node)
   })
   for (const light of disabled) light.visible=false
+  function sample() {
+    const canvas=document.createElement('canvas')
+    canvas.width=144
+    canvas.height=96
+    const ctx=canvas.getContext('2d')
+    ctx.drawImage(renderer.domElement,0,0,144,96)
+    return ctx.getImageData(0,0,144,96).data
+  }
+  let off
   const restore = ()=>{
+    for (const [material,intensity] of emissive) material.emissiveIntensity=intensity
     for (const light of disabled) light.visible=true
     render()
+    if (!off) return
+    const on=sample()
+    let gain=0, changed=0
+    for (let i=0;i<on.length;i+=4) {
+      const diff=.2126*(on[i]-off[i])+.7152*(on[i+1]-off[i+1])+.0722*(on[i+2]-off[i+2])
+      gain+=diff
+      if (diff>=5) changed++
+    }
+    const total=on.length/4
+    return {lights:disabled.length,glowMaterials:emissive.size,
+      meanLumaGain:+(gain/total/255).toFixed(5),brightenedFraction:+(changed/total).toFixed(5)}
   }
-  try { render() }
+  try { render(); if (measure) off=sample() }
   catch (error) { restore(); throw error }
   return {count:disabled.length,restore}
 }
@@ -106,15 +134,18 @@ function readRenderStats() {
   return {draws:info.calls, triangles:info.triangles, points:info.points, lines:info.lines}
 }
 
-export async function captureViews(page, plan, previewPass = 'beauty', timeout) {
+export async function captureViews(page, plan, previewPass = 'beauty', timeout, audit) {
   if (!previewPasses.includes(previewPass)) throw new Error('Unknown preview pass: '+previewPass)
   await page.addStyleTag({content:'header, footer {display:none!important}'})
-  const passes = previewPass === 'both' ? ['beauty','clay'] : previewPass==='lighting' ? ['beauty','fixtures-off'] : [previewPass]
+  const passes = previewPass==='review'
+    ? ['beauty','clay',...(['interior','bedroom'].includes(plan.sceneType)?['fixtures-off']:[])]
+    : previewPass === 'both' ? ['beauty','clay'] : previewPass==='lighting' ? ['beauty','fixtures-off'] : [previewPass]
   const shots = []
   for (const {id,eye,target} of plan.views) {
-    await page.evaluate(id => window.studio.view(id), id)
+    const result=await page.evaluate(measureView,{id,rule:audit?.rules.find(row=>row.id===id)})
+    if (result) audit.views.push(result)
     for (const pass of passes) {
-      const off = pass==='fixtures-off' ? await page.evaluateHandle(switchOffFixtures,plan) : null
+      const off = pass==='fixtures-off' ? await page.evaluateHandle(switchOffFixtures,{plan,measure:!!result}) : null
       const restore = pass === 'clay' ? await page.evaluateHandle(applyClayPreview) : null
       try {
         const renderStats = await page.evaluate(readRenderStats)
@@ -122,7 +153,10 @@ export async function captureViews(page, plan, previewPass = 'beauty', timeout) 
         shots.push({id, eye, target, fov:await page.evaluate(()=>window.__dshRenderState.camera.fov), pass, renderStats, data, ...(off ? {fixturesDisabled:await off.evaluate(o=>o.count)} : {})})
       } finally {
         if (off) {
-          try { await off.evaluate(o=>o.restore()) } finally { await off.dispose() }
+          try {
+            const contribution=await off.evaluate(o=>o.restore())
+            if (result) result.fixtures=contribution
+          } finally { await off.dispose() }
         }
         if (restore) {
           try { await restore.evaluate(fn => fn()) }

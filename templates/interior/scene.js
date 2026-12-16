@@ -30,29 +30,53 @@ export function buildScene({ THREE: T, scene, plan, kit }) {
     slab(thickness, height, depth, side*(width+thickness)/2, height/2, 0, wall)
   }
   const back = -(depth+thickness)/2
-  slab(width, height, thickness, 0, height/2, -back, wall)
-  const sill = height*0.27, lintel = height*0.82, opening = width*0.52
+  // The route begins just inside this open doorway, facing the window.
+  const jambX = -0.6, doorWidth = 1, doorHeight = 2.18
+  for (const side of [-1,1]) {
+    const span = (width-doorWidth)/2-side*jambX
+    slab(span,height,thickness,side*(width-span)/2,height/2,-back,wall)
+    slab(.065,doorHeight,.20,jambX+side*(doorWidth/2+.0325),doorHeight/2,-back,trim)
+  }
+  slab(doorWidth,height-doorHeight,thickness,jambX,(height+doorHeight)/2,-back,wall)
+  slab(doorWidth+.13,.065,.2,jambX,doorHeight+.0325,-back,trim)
+  const sill = height*0.27, lintel = height*0.82, opening = width*0.79
   slab(width, sill, thickness, 0, sill/2, back, wall)
   slab(width, height-lintel, thickness, 0, (height+lintel)/2, back, wall)
   for (const side of [-1, 1]) {
     slab((width-opening)/2, lintel-sill, thickness, side*(width+opening)/4, (lintel+sill)/2, back, wall)
   }
-  slab(opening+0.08, 0.05, 0.32, 0, sill, back, trim)
+  const frameGroup = new T.Group()
+  frameGroup.name = 'window'
+  structure.add(frameGroup)
+  frameGroup.add(slab(opening+0.08, 0.05, 0.32, 0, sill, back, trim))
   const frame = new T.MeshStandardMaterial({color:'#e4ded0',roughness:0.64})
-  for (const x of [-opening/2+0.035,0,opening/2-0.035]) {
-    slab(0.065,lintel-sill,0.09,x,(sill+lintel)/2,back,frame)
+  for (const x of [-opening/2+0.0325,-opening/6,opening/6,opening/2-0.0325]) {
+    frameGroup.add(slab(0.065,lintel-sill,0.09,x,(sill+lintel)/2,back,frame))
   }
-  for (const y of [sill+0.04,lintel-0.04,sill+(lintel-sill)*0.72]) {
-    slab(opening,0.055,0.09,0,y,back,frame)
+  for (const y of [sill+0.0275,lintel-0.0275,sill+(lintel-sill)*0.72]) {
+    frameGroup.add(slab(opening,0.055,0.09,0,y,back,frame))
   }
   slab(width,0.085,0.02,0,0.0425,back+thickness/2+0.01,trim)
   for (const side of [-1,1]) slab(0.02,0.085,depth,side*(width/2-0.01),0.0425,0,trim)
+  // Recessed reveals catch highlights along the opening.
+  for (const side of [-1,1]) {
+    slab(.09,lintel-sill+.08,.055,side*(opening/2+.03),(lintel+sill)/2,back+.1,frame)
+  }
+  slab(opening+.15,.09,.055,0,lintel+.035,back+.1,frame)
   const table = kit.table()
   table.top.material = oakFinish(1.35,0.68,{planks:false})
   table.body.name = 'table'
   table.top.name = 'table_top'
   const lamp = kit.tableLamp()
   lamp.name = 'lamp'
+  // Folded linen over a pair of rolled brass hems, with a real socket and bulb.
+  lamp.traverse(shade=>{
+    if (!shade.userData.lampShade) return
+    shade.material.dispose()
+    shade.material=wovenFabric({color:'#f4e2be',repeat:[12,3],relief:.0003})
+    shade.material.side=T.DoubleSide
+    shade.material.emissive.set('#503211')
+  })
   scene.add(table.body,lamp)
   const journal = new T.Group()
   journal.name = 'journal'
@@ -71,7 +95,9 @@ export function buildScene({ THREE: T, scene, plan, kit }) {
   label.position.set(0,0.0271,-0.049)
   const elastic = kit.panel(0.008,0.002,0.287,new T.MeshStandardMaterial({color:'#354841',roughness:0.91}),0.0007)
   elastic.position.set(0.083,0.027,0)
-  journal.add(paper,lid,label,elastic)
+  const binding = kit.panel(.009,.026,.29,linen,.003)
+  binding.position.set(-.104,.013,0)
+  journal.add(paper,lid,label,elastic,binding)
   scene.add(journal)
   windowLight(scene,{center:new T.Vector3(0,(sill+lintel)/2,back+thickness/2),width:opening,height:lintel-sill})
   return {createComposer:contactShadows}

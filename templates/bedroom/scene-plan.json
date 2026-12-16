@@ -1,7 +1,7 @@
 {
   "title":"清晨的橡木卧室","sceneType":"bedroom","mode":"procedural","room":[4.8,2.8,4.1],
   "views":[
-    {"id":"doorway","label":"从门口看床","eye":[0.8,1.5,2.35],"target":[-0.55,0.95,-1.25],"fov":63},
+    {"id":"doorway","label":"从门口看床","eye":[0.8,1.5,2.35],"target":[-0.71,0.91,-1.08],"fov":53},
     {"id":"entrance","label":"从床边看入口","eye":[-1.7,1.25,-1.4],"target":[0.6,1.55,1.8],"fov":67}
   ],
   "objects":[{"id":"shell","placementRole":"foundation"},{"id":"floor"},{"id":"bed","supportedBy":"floor","solid":true}],

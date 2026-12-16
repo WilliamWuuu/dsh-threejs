@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import manifest from '../package.json' with { type: 'json' }
+import { validateBrief } from './brief.js'
 import { modes, sceneTypes, validatePlan } from './plan.js'
 
 const runtimeFiles = new URL('../examples/bedroom/', import.meta.url)
@@ -16,6 +17,10 @@ export async function readStarter(sceneType, name) {
 export async function starterPlan(mode, sceneType) {
   if (!modes.includes(mode)) throw new Error('Unknown asset mode: '+mode)
   return {...JSON.parse(await readStarter(sceneType,'scene-plan.json')),mode}
+}
+
+export async function starterBrief(type) {
+  if (type==='bedroom' || type==='interior') return validateBrief(JSON.parse(await readStarter(type,'scene-brief.json')))
 }
 
 // A null type is used only when repairing an existing, untyped scene.
@@ -37,6 +42,8 @@ export async function starterFiles(mode, sceneType = 'general') {
     }
     files.set(name, content)
   }
+  const brief = await starterBrief(sceneType)
+  if (brief) files.set('scene-brief.json',JSON.stringify(brief,null,2)+'\n')
   return files
 }
 
@@ -47,7 +54,7 @@ export async function* projectEntries(io,folder='') {
     if (entry.name.startsWith('.') || ['dist','node_modules'].includes(entry.name)) continue
     const name = folder ? folder+'/'+entry.name : entry.name
     if (entry.type === 'directory' && (folder || ['src','public'].includes(name))) yield* projectEntries(io,name)
-    if (entry.type === 'file' && (folder || entryFiles.includes(name) || /\.(?:m?js|css)$/.test(name))) yield {name,size:entry.size}
+    if (entry.type === 'file' && (folder || name==='scene-brief.json' || entryFiles.includes(name) || /\.(?:m?js|css)$/.test(name))) yield {name,size:entry.size}
   }
 }
 

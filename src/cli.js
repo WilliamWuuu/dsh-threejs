@@ -7,8 +7,9 @@ import { projectSnapshot, starterFiles } from './project.js'
 
 const [command,...args] = process.argv.slice(2)
 const starter = args[0]==='--starter'
-const [dir='examples/bedroom',mode,previewPass] = starter ? args.slice(1) : args
-if (!['build','preview','check'].includes(command)) throw new Error('Usage: node src/cli.js build|preview|check <directory or --starter type> [procedural|assets] [beauty|clay|both|fixtures-off|lighting]')
+const [dir='examples/bedroom',mode,previewPass,quality] = starter ? args.slice(1) : args
+if (!['build','preview','check'].includes(command)) throw new Error('Usage: node src/cli.js build|preview|check <directory or --starter type> [procedural|assets] [beauty|clay|both|fixtures-off|lighting|review] [standard|final]')
+if (quality!==undefined && !['standard','final'].includes(quality)) throw Error('Choose standard or final quality')
 const filePath = name => path.join(dir,name)
 const io = {
   async exists(name) {
@@ -29,7 +30,7 @@ async function loadStarter() {
   return projectSnapshot(new Map([...sources].map(([name,body])=>[name,Buffer.from(body)])))
 }
 const {html,files,plan,revision} = starter ? await loadStarter() : await readScene(io,mode)
-const out = path.resolve('out',path.basename(path.resolve(dir)),plan.mode,revision.slice(0,12))
+const out = path.resolve('out',path.basename(path.resolve(dir)),plan.mode,revision.slice(0,12)+(quality==='final'?'-final':''))
 await mkdir(out,{recursive:true})
 if (files) {
   for (const [name,body] of files) {
@@ -43,7 +44,7 @@ if (files) {
   console.log(path.join(out,'index.html'))
 }
 if (command !== 'build') {
-  const {shots,...result} = await inspect({html,files,plan,preview:command==='preview',previewPass,config:{executablePath:process.env.CHROME_PATH}})
+  const {shots,...result} = await inspect({html,files,plan,preview:command==='preview',previewPass,quality,config:{executablePath:process.env.CHROME_PATH}})
   for (const shot of shots) await writeFile(path.join(out,shotFilename(shot)),shot.data)
   const report = {...result,revision,mode:plan.mode,views:shots.map(({data,...view})=>view)}
   await writeFile(path.join(out,command+'.json'),JSON.stringify(report,null,2))

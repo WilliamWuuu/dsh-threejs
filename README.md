@@ -38,7 +38,7 @@ Below the composer, Recent projects lists up to five other 3D projects. Each lin
 
 Try “Create a workshop in `workshop`. Build the room, add a table, then add a lamp.” Type “Move the lamp to the left side of the table” below the scene. Click multiple objects and use their numbers, for example “Move #1 to the left of #2”. Click again or remove a selection chip to deselect. During generation, feedback goes to the current session as steering input for the next available step. A draft stays attached to its starting version. The model can read the most recent feedback context with `scene_state`.
 
-Studio asks the agent to call `scene_publish` with a short description after each main object, placement edit, material pass or lighting change. The version menu shows up to 24 recent previews per session as V1, V2 and so on. Hover for the change description. Switching previews only changes the display. The DSH process keeps snapshots in memory with a shared 256 MiB limit and evicts the oldest first. Version history resets on restart. Studio loads the project's `main.js` with local modules, Three.js and public assets. Run `npm run build:studio` to rebuild the browser plugin separately.
+Studio asks the agent to call `scene_publish` with a short description at meaningful stages such as layout, major objects, finishes and user edits. The version menu shows up to 24 recent previews per session as V1, V2 and so on. Hover for the change description. Switching previews only changes the display. The DSH process shares identical public assets between in-memory snapshots with a shared 256 MiB limit and evicts the oldest first. Version history resets on restart. Studio loads the project's `main.js` with local modules, Three.js and public assets. Run `npm run build:studio` to rebuild the browser plugin separately.
 
 **Describe your scene.** Select a writable workspace in DSH and try this prompt.
 
@@ -57,6 +57,23 @@ npm run dev
 ```
 
 Open the local URL printed by Vite. Edit geometry, lights, and materials in `scene.js`, or move a camera in `scene-plan.json`. To build the scene as a static site, run `npm run build` in the same folder.
+
+## Planning and review
+
+On new projects the agent can pass a structured `brief` to `scene_init`. It is stored in `scene-brief.json` separately from the implementation. The [interior brief](templates/interior/scene-brief.json) and [bedroom brief](templates/bedroom/scene-brief.json) are defaults for those new starters. Replace sample requirements when changing subjects. Reinitializing preserves existing files. Projects without a brief retain the original checks.
+
+Pass the original scene description as `request` to `scene_catalog` for local planning hints. Store that same description in `brief.request`, excluding unrelated private context. The checker derives expectations from this field or falls back to `intent`. See `checked.quality.semantic` for explicit and inferred roles, simple counts and exclusions, relative dimensions, gaps and access. Use unique assembly names like `chair_1` or set `group.userData.sceneRole = 'chair'`. A named instanced group counts as one assembly. The English and Chinese vocabulary is limited. Check complex language, unnamed parts and external facts separately.
+
+Usable fronts default to local +Z. Override with `"access":{"side":"+z","width":0.55,"depth":0.55}` on a brief object, in meters. `available` is capped at the requested depth. For a route target or explicit approach with a route, a bounded 10 cm grid checks connectivity on a single floor with a 20 cm walking radius. Missing `reachable` means unmeasured. Bounds can miss internal walls or overestimate obstacles. Language and spatial heuristics only request review.
+
+`scene_check` verifies structured requirements for visible geometry, declared supports, measured contact counts, height ranges in world meters, collision flags, horizontal distance from the route endpoint to the target bounds, required views and optional `viewCount`. Review the original intent separately. Use `assumptions` for design choices and `unverifiedFacts` to flag missing evidence.
+
+Use `scene_preview` with `previewPass=review` for inspection, beauty, clay and indoor fixtures-off in one browser. Inspect `checked.quality.views` for subject coverage, extreme exposure and optional `leftOf` screen order. The 144 × 96 ID pass approximates transparency, custom shading and tiny geometry. Use per-view `exposure` of `low-key` or `high-key` for intentional treatments. A failed or unverified check can still return diagnostic images. Up to four isolated silhouettes per view estimate in-frame occlusion, prioritizing small or missing subjects. A null or absent ratio means unmeasured. For poor framing, the inspector tries up to four mask-only alternatives and returns `suggestedView` when coverage or ordering improves. Recheck the suggested pose for physical feasibility, lighting and perspective. Per-view `locked:true` skips suggestions. Indoor review also reports `fixtures` with normalized mean luma gain and the fraction of samples brightened by at least five display levels. Use `quality=final` for 1920 × 1280 output at the same framing as the standard 960 × 640 preview.
+
+```sh
+node src/cli.js preview --starter interior procedural review
+node src/cli.js preview --starter bedroom procedural beauty final
+```
 
 ## Reproduce the workbench above
 

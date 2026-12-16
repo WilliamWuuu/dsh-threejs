@@ -1,0 +1,6 @@
+{
+  "intent":"能从门外走到床边的橡木卧室，床上有枕头和盖毯。",
+  "objects":[{"id":"bed","solid":true,"on":"floor"}],
+  "routeTo":{"object":"bed","maxDistance":0.8},
+  "views":[{"id":"doorway","subjects":["bed"]},{"id":"entrance","subjects":["door"]}]
+}

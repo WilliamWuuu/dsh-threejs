@@ -47,6 +47,8 @@ test('the registered catalog filters fixed assets and supplies an editable scene
   assert.ok(tools.has('scene_asset_search') && tools.has('scene_asset_import'))
   const exec = {signal:new AbortController().signal}
   const run = mode=>tools.get('scene_catalog').execute({mode, query:'cup'},exec)
+  const analysis=(await tools.get('scene_catalog').execute({mode:'procedural',request:'书房，两把椅子'},exec)).analysis
+  assert.ok(analysis.expected.some(r=>r.role==='chair' && r.exact===2))
   const catalog = await run('procedural')
   assert.equal(catalog.entries.length,0)
   assert.equal('interactions' in catalog.examplePlan,false)
@@ -271,4 +273,21 @@ test('walkable slope, off-route coverage and contact checks report their own mea
   assert.ok(result.issues.some(i=>i.kind==='ground_slope' && i.slopeDegrees===30))
   assert.ok(result.issues.some(i=>i.kind==='ground_missing' && i.where==='coverage'))
   assert.ok(result.issues.some(i=>i.kind==='ground_contact' && i.object==='foot' && i.gapMeters>0.9))
+})
+
+test('custom briefs are validated before writes and hashed independently of plan changes',async()=>{
+  const io=sceneMemory()
+  const brief={intent:'a single desk',objects:[{id:'desk'}],views:[{id:'hero',subjects:['desk']}]}
+  await assert.rejects(initScene(io,'procedural','interior',{...brief,viewCount:0}),/scene-brief/)
+  assert.equal(io.files.size,0)
+  await initScene(io,'procedural','interior',brief)
+  const first=await readScene(io)
+  assert.deepEqual(JSON.parse(first.files.get('scene-brief.json')),brief)
+  await initScene(io,'procedural','interior',{...brief,intent:'other'})
+  assert.equal((await readScene(io)).revision,first.revision)
+  io.files.set('scene-brief.json',Buffer.from(JSON.stringify({...brief,intent:'new intent'})))
+  assert.notEqual((await readScene(io)).revision,first.revision)
+  io.files.delete('scene-brief.json')
+  await initScene(io,'procedural','interior')
+  assert.equal(io.files.has('scene-brief.json'),false)
 })

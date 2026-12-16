@@ -221,3 +221,20 @@ test('Studio preserves a selected object and camera and keeps the good frame on 
   await page.evaluate(()=>viewer.destroy())
   assert.equal(await page.locator('iframe').count(),0)
 })
+
+test('Studio shares assets across revisions and releases them when the last reference expires',async()=>{
+  const files=await starterFiles('procedural','general')
+  const studio=createStudio(3500000)
+  const publish=async (value,label)=>{
+    files.set('public/texture.png',Buffer.alloc(1000000,value))
+    files.set('scene.js',files.get('scene.js')+'\n')
+    return studio.publish('room',()=>projectSnapshot(files),'scene',label,new AbortController().signal)
+  }
+  await publish(0,'initial')
+  await publish(0,'same assets')
+  assert.equal(studio.history('room').length,2)
+  await publish(1,'different assets')
+  assert.deepEqual(studio.history('room').map(s=>s.number),[3])
+  await publish(1,'next edit')
+  assert.deepEqual(studio.history('room').map(s=>s.number),[3,4])
+})

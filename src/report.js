@@ -4,6 +4,14 @@ export function summarizeCheck({status, checked, issues = []}, errors = []) {
   const lines = [`Scene check: ${status}`]
   if (errors.length) lines.push(`Rendering error: ${errors[0]}`)
   if (!checked) return lines
+  if (checked.quality) {
+    const {semantic,views}=checked.quality
+    if (semantic) lines.push('Local role checks from '+semantic.source+': '+semantic.requirements.length+
+      '. Access checks: '+semantic.access.length+'. Review details outside the vocabulary separately.')
+    for (const view of views ?? []) if (view.suggestedView)
+      lines.push('Alternative framing tested for '+view.view+'. See checked.quality.views for eye, target and subject coverage.')
+    for (const item of checked.quality.review.slice(0,5)) lines.push('Review: '+JSON.stringify(item))
+  } else lines.push('No scene-brief.json. Intent, dimensions and shot subjects were not verified.')
   const {ground, placements, physical, bedroom} = checked
   if (ground.samples) lines.push(`Ground hits: ${ground.hits}/${ground.samples} samples.`)
   if (issues.length) lines.push(`Reported issues: ${issues.length}. First: ${JSON.stringify(issues[0])}`)

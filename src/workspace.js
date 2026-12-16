@@ -1,3 +1,4 @@
+import { validateBrief } from './brief.js'
 import path from 'node:path'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { buildDocument } from './document.js'
@@ -53,7 +54,8 @@ export async function sceneDirectory(ctx, exec, directory) {
   }
 }
 
-export async function initScene(io,mode,sceneType) {
+export async function initScene(io,mode,sceneType,brief) {
+  if (brief!==undefined) brief=validateBrief(brief)
   const created = [], kept = []
   const requested = await starterPlan(mode,sceneType ?? 'general')
   const planFile = 'scene-plan.json'
@@ -64,7 +66,11 @@ export async function initScene(io,mode,sceneType) {
   if (isNew) created.push(planFile)
   else kept.push(planFile)
   const type = plan.sceneType ?? sceneType ?? null
-  for (const [file,content] of await starterFiles(mode,type)) {
+  const files=await starterFiles(mode,type)
+  // Don't impose sample furniture or views on an existing custom project.
+  if (!isNew) files.delete('scene-brief.json')
+  if (brief) files.set('scene-brief.json',JSON.stringify(brief,null,2)+'\n')
+  for (const [file,content] of files) {
     if (file === planFile) continue
     const added = await io.create(file,content)
     if (added) created.push(file)

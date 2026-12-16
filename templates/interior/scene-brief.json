@@ -1,0 +1,14 @@
+{
+  "intent":"窗边工作台，四脚木桌上放台灯和绿色笔记本，从入口能走到桌边。",
+  "assumptions":["普通坐姿工作台，清晨自然光"],
+  "objects":[
+    {"id":"table","height":[0.65,0.85],"solid":true,"contacts":4,"on":"floor"},
+    {"id":"lamp","on":"table_top"},{"id":"journal","on":"table_top"}
+  ],
+  "routeTo":{"object":"table","maxDistance":0.65},
+  "views":[
+    {"id":"overview","subjects":["table"]},
+    {"id":"opening","subjects":["table","lamp","journal"]},
+    {"id":"desk","subjects":["lamp","journal"]}
+  ]
+}

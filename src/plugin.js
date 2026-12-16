@@ -1,3 +1,4 @@
+import { analyzeRequest } from './knowledge.js'
 import { readFile } from 'node:fs/promises'
 import Schema from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
@@ -5,7 +6,7 @@ import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { sceneDirectory, initScene, readScene } from './workspace.js'
 import { inspect } from './browser.js'
 import { modes, sceneTypes } from './plan.js'
-import { starterPlan, readStarter } from './project.js'
+import { starterPlan, starterBrief, readStarter } from './project.js'
 import { polyHaven } from './polyhaven.js'
 import { previewPasses, shotFilename } from './preview.js'
 import { createStudio } from './studio.js'
@@ -25,18 +26,31 @@ const array = items => ({type:'array', items})
 const shape = properties => ({type:'object', additionalProperties:false, properties})
 const mode = {type:'string', enum:modes}
 const sceneType = {type:'string',enum:sceneTypes,description:'Choose the starting environment independently of assets: general (neutral, default), bedroom (walkable furnished bedroom), interior (other rooms with mounted furniture), landscape (editable terrain).'}
+const briefParameter = {
+  ...shape({
+    request:str, intent:{...str,required:true}, assumptions:array(str), unverifiedFacts:array(str),
+    objects:{...array(shape({id:{...str,required:true},on:str,access:shape({side:{...str,enum:['+x','-x','+z','-z'],required:true},depth:{type:'number',required:true},width:{type:'number',required:true}}),solid:{type:'boolean'},contacts:{type:'integer'},height:array({type:'number'})})),required:true},
+    routeTo:shape({object:{...str,required:true},maxDistance:{type:'number',required:true}}),
+    viewCount:{type:'integer'},
+    views:{...array(shape({id:{...str,required:true},subjects:{...array(str),required:true},leftOf:array(str),locked:{type:'boolean'},exposure:{type:'string',enum:['normal','low-key','high-key']}})),required:true}
+  }),
+  description:'Write independent scene-brief.json acceptance criteria before modeling. See scene_catalog. Existing briefs are preserved.'
+}
 const local = file => readFile(new URL(file,import.meta.url),'utf8')
 const catalog = JSON.parse(await local('../assets/catalog.json'))
 const sceneWorkflow = [
   'When the user asks for a 3D scene or describes what to build in a 3D scene conversation, build an editable Three.js project in the workspace from their natural-language brief. Choose reasonable defaults for omitted details and follow their requested composition and deliverables.',
-  'Choose bedroom for bedrooms, interior for other rooms, landscape for terrain, or general for other scenes. Choose assets when suitable external materials or models would help and the brief allows them, or procedural for a self-contained scene. Call scene_catalog for the editable example and scene_init to scaffold a new project, then use the workspace editing tools to author scene-plan.json and scene.js for the actual brief.',
+  'Choose bedroom for bedrooms, interior for other rooms, landscape for terrain, or general for other scenes. Choose assets when suitable external materials or models would help and the brief allows them, or procedural for a self-contained scene. Call scene_catalog with request set to the original scene description for requirements, guidance and the editable example and scene_init to scaffold a new project, then use the workspace editing tools to author scene-plan.json and scene.js for the actual brief.',
+  'Before modeling, pass a brief to scene_init. Keep only the original scene description in brief.request (omit unrelated private context), separate from your interpretation. Check catalog analysis against the user, overriding inferred defaults as appropriate. Capture explicit quantities, exclusions, units, directions and framing in intent. Assign stable IDs to required objects and shot subjects. Put inferred design choices in assumptions. For real reconstructions use supplied references, request essential missing measurements or mark estimates in unverifiedFacts. Never present guesses as measured facts.',
+  'Even for one sentence infer a use, scale, focal subject, light direction and coherent palette. Compare two rough layouts mentally for access, sightlines, scale and negative space. Build the stronger layout first. Then refine silhouettes, small bevels, joints, fabric weight, grain direction and material roughness at the actual camera distance. Only add details that support the requested activity. Respect minimalism and intentional fantasy.',
+  'Keep scene-brief.json independent of implementation edits. Update it only for a changed requirement or corrected interpretation. On follow-ups preserve untouched objects, camera, style and constraints. Never delete checks to get a pass.',
   'In an assets project, if scene_asset_search and scene_asset_import are available, search for prominent materials and models, compare suitable candidates, and import and apply the selected assets. Request thumbnails if your model supports image input. If the source is unavailable or has no suitable match, build the missing geometry or material directly and disclose any substitution that affects the brief.',
-  'Give independently movable props unique plan IDs and their own support even inside furniture groups. For fixed parts such as a drawer front, use joinedTo for a real touching part, and attach the drawer box to its frame. Leave out optional details you cannot build plausibly. Read checked.physical for interpenetration, detached islands, ambiguous internal overlaps and coverage. Resolve or report unverified checks. Use kit.writtenNote(lines) for legible notes with a purpose, or omit them. Set castShadow/receiveShadow explicitly and tag lights via userData.lightRole (daylight, fixture, fill). For interiors compare beauty against fixtures-off at the same exposure with previewPass=lighting.',
-  'For bedrooms, start from the bedroom plan. Build a real doorway and hall floor, parent the handle to the door and give the ceiling an attached visible main fixture. Include a route from outside through the doorway. Name sleep pillows and their supporting surface, blanket panels and underlying layers, and trailing plants and their shelf in the bedroom plan. Keep sleep pillows level unless requested otherwise. Shape blankets on the actual fabric beneath and turn vines over the edge before they descend. Preserve the reported unverified status whenever any coverage remains unresolved.',
-  'For an interior, choose a focal subject, a motivated light source and a palette before decorating. Check a wide view for hierarchy and a close view for scale, edge highlights and contact. Use the requested camera framing, including exactly one planned view when the user requests one fixed camera. Run scene_check and render clay and beauty with scene_preview at the same planned views. With image input, inspect the renders for composition, scale and material issues. Otherwise use the check report and render diagnostics and say which visual checks remain unverified. Fix issues and rerun the checks and previews at the requested framing.',
+  'Give independently movable props unique plan IDs and their own support even inside furniture groups. For fixed parts such as a drawer front, use joinedTo for a real touching part, and attach the drawer box to its frame. Leave out optional details you cannot build plausibly. Read checked.physical for interpenetration, detached islands, ambiguous internal overlaps and coverage. Resolve or report unverified checks. Use kit.writtenNote(lines) for legible notes with a purpose, or omit them. Set castShadow/receiveShadow explicitly and tag lights via userData.lightRole (daylight, fixture, fill). For interiors compare beauty against fixtures-off at the same exposure in the review.',
+  'For an interior, choose a focal subject, a motivated light source and a palette before decorating. Check a wide view for hierarchy and a close view for scale, edge highlights and contact. Use the requested camera framing, including exactly one planned view when the user requests one fixed camera. Use scene_check for early layout checks. For final review call scene_preview with previewPass=review once per revision to check and capture matched passes together. Inspect checked.quality, issues and coverage. Compare intent with the result yourself, including counts, exclusions and facts beyond the local vocabulary. With image input, inspect the renders for composition, scale and material issues. Otherwise use the check report and render diagnostics and say which visual checks remain unverified. Fix the specific causes, starting with missing requirements and function, then camera and lighting. Recheck after each repair. Limit automatic review retries to two, preserve the best compliant version and report remaining gaps.',
   'Deliver the requested final beauty views and the editable project location. Summarize the actual check status and credit any imported assets used. Keep review images out of the final reply unless requested.'
 ].join('\n\n')
 const contract = [
+  'For bedrooms, start from the bedroom plan. Build a real doorway and hall floor, parent the handle to the door and give the ceiling an attached visible main fixture. Include a route from outside through the doorway. Name sleep pillows and their supporting surface, blanket panels and underlying layers, and trailing plants and their shelf in the bedroom plan. Keep sleep pillows level unless requested otherwise. Shape blankets on the actual fabric beneath and turn vines over the edge before they descend. Preserve the reported unverified status whenever any coverage remains unresolved.',
   'For bedroom details see the bedroom examplePlan. entrance.wall is +x/-x/+z/-z, center is the horizontal offset along that wall, width and outsideDepth are in meters. ceiling and ceilingLight name the actual ceiling mesh and lamp assembly. pillows, drapes and foliage list {object,on}; drapes also specify outward normal (+y, +/-x, +/-z). References may be named parts inside groups. Declare each sleeping pillow, supported throw panel and foliage next to solid boards.',
   'Use joinedTo:"part_id" for a fixed mechanical joint. Only that pair permits intentional penetration. Declare separate props even when parented together. Internal overlaps of unnamed pieces require review. userData.rigidPart marks the internal geometry of a single manufactured part, never a shelf with its contents. Give each mesh a meaningful name and inspect reported world coordinates.',
   'Declare mount:{on:"surface_id",at:[u,v],turn:0} for installed objects. New viewers compute their poses from the actual target mesh; default top/bottom, meters and degrees. For wall mounts use face:"front",from:"back"; ceiling mounts use face:"bottom",from:"top". Mark each physical foot/base mesh once per component via kit.contact(mesh,"local_label"). Keep the support mesh named in plan.objects. Use placementRole:"foundation" for a fixed world reference or "free" for intentionally unattached objects. Check status and checked.placements for missing relations or individual contact gaps.',
@@ -45,12 +59,20 @@ const contract = [
   'scene.js exports buildScene({THREE,scene,kit,plan}). Add your meshes and lights to scene.',
   'Views have id, eye, target and optional label and vertical fov in degrees (default 63). Match the requested framing and view count. Walking routes are [x,z] waypoints; use [] for a non-walkable composition.',
   'Use ground.surfaces for named walking meshes, ground.coverage for a required [minX,minZ,maxX,maxZ] area, and grounded:true on individual wheel/foot objects to check contact. Mark a sky dome with userData.sky=true. Set ground.maxSlopeDegrees and ground.contactTolerance (meters) to the intended use.',
-  'For geometry review call scene_preview with previewPass=clay. Review silhouettes, scale and gaps, then use beauty for surface detail, repetition and lighting. Use includeImages=true for a vision-capable model. Run scene_check and compare the same views after editing; use its measurements for text-only feedback.',
-  'In assets mode, search Poly Haven via scene_asset_search using short English terms, inspect candidates and available variants, then scene_asset_import by ID. In async buildScene use loadMaterial(path,{surfaceMeters:[u,v]}) or loadModel(path,{name,floorContacts:true}) from ./external-assets.js. Set tileMeters if the source has no physical size. Use floorContacts for upright rigid furniture on a floor and register its mount in plan.objects. Inspect beauty and run scene_check after importing.',
+  'Pass brief:{request,intent,assumptions,unverifiedFacts,objects,views,routeTo?,viewCount?} to scene_init. Each required object {id,on?,solid?,contacts?,height?} must be a named plan object. height=[min,max] is world Y extent in meters. Include expected foot counts and solid:true for walking obstacles. routeTo:{object,maxDistance} measures horizontal distance to bounds. End outside furniture on its usable side.',
+  'Inspect checked.quality.semantic for missing roles, counts, relative dimensions and approach clearance. Use clear names or set userData.sceneRole on each named assembly to a role in analysis.expected. Model usable fronts facing local +Z. Override via brief.objects[].access:{side:"+x"|"-x"|"+z"|"-z",width,depth} in meters. Treat bounds and inferred roles as hints. Check measured blockers before moving anything.',
+  'For each view declare {id,subjects:[meshOrGroupName,...],leftOf?:[left,right],locked?,exposure?}. Use low-key or high-key only for intentional dark or bright treatments. Check subject pixel coverage and nearBlack/nearWhite in review. A missed sample may mean occlusion, out-of-frame or a tiny detail. Set locked:true for user-fixed shots. Test suggestedView only for unlocked views and verify lighting after changes. Use includeImages=true with vision.',
+  'In assets mode, search Poly Haven via scene_asset_search using short English terms, inspect candidates and available variants, then scene_asset_import by ID. In async buildScene use loadMaterial(path,{surfaceMeters:[u,v]}) or loadModel(path,{name,floorContacts:true}) from ./external-assets.js. Set tileMeters if the source has no physical size. Use floorContacts for upright rigid furniture on a floor and register its mount in plan.objects. Review after importing.',
   'Use standard three and three/addons/... imports. Load local public/models or public/textures from /models or /textures. Each scaffold includes materials.js and landscape.js. kit.asset is available in assets mode.'
 ]
+const designNotes = {
+  interior:'Plan the entrance, circulation and use zones together. In a study pair the work surface with a seat, knee and pull-back clearance and reading light. In living rooms face seating toward the focal point. Keep cabinet swing and access clear. Place window lights on real openings, using inward for the world-space normal. Avoid copying sample props into unrelated rooms.',
+  bedroom:'Test bedside access and clearance for doors and drawers. Use a complete bed assembly with a supported, compressed pillow underside, soft crown and fabric edges that follow the mattress. Preserve the entrance and ceiling checks.',
+  landscape:'Choose a continuous terrain feature, drainage direction and walkable profile before scattering. Vary rock scale, clustering and slope by zone. Keep paths clear of instances. Compose a foreground reference, middle distance and atmospheric horizon.',
+  general:'For an exhibit, model the defining silhouette, support, thickness and assembly before decoration. Frame the whole subject, check the reverse side and separate it from the background with motivated lighting. For other subjects adapt scale and physical relations to their purpose.'
+}
 const studioWorkflow = [
-  'In Three.js Studio use scene_publish as you build. Publish the first runnable layout early, then publish each distinct visible change before starting the next: one main object at a time, a small group of related details, a placement edit, a material pass, a lighting adjustment, and final fixes. Supply a brief descriptive label in the user’s language each time, e.g. 搭好房间, 加入木桌, 添加台灯, 把台灯移到窗边. Keep hashes, version numbers and internal identifiers out of labels and replies. Never publish an unedited starter as progress. Continue without waiting unless asked to pause.',
+  'In Three.js Studio use scene_publish as you build. Publish the first usable layout early. Publish meaningful stages (layout, major subjects, finishes, lighting, user edits). Group small related changes into one runnable snapshot. Supply a brief descriptive label in the user’s language each time, e.g. 搭好房间, 加入木桌, 添加台灯, 把台灯移到窗边. Keep hashes, version numbers and internal identifiers out of labels and replies. Never publish an unedited starter as progress. Continue without waiting unless asked to pause.',
   'Use one short action per publication (up to 5 words or 10 Chinese characters). Split independent edits into separate runnable snapshots. Give selectable objects and views short labelEn and labelZh display names in the plan. Before building a new Studio scene, read scene_state. When it includes initialCamera, use that viewpoint as a composition reference, adapting the distance and target to fit the subject and respecting explicit user framing. For Studio feedback marked Scene V or 场景 V read scene_state before editing. Its reference describes the last submitted view and camera. Numbered selections #1, #2, ... correspond to reference.selection in order. Use it only for matching feedback. Follow the user’s description first. Resolve stale references against the latest files, respect user adjustments, and update mount coordinates for mounted objects. Publish the change before resuming the remaining brief. Publishing does not replace scene_check or scene_preview.'
 ].join('\n')
 
@@ -69,7 +91,7 @@ export function apply(ctx, config) {
     })
   })
   ctx.tools.register(defineTool({
-    name:'scene_publish', description:'Publish to Three.js Studio after each runnable visual change: each main object, related detail group, placement, material or lighting edit.',
+    name:'scene_publish', description:'Publish a runnable Studio milestone or user edit. Group related details.',
     parameters:{directory:{...str,required:true},label:{...str,required:true,description:'One change only. Up to 5 words or 10 Chinese characters. No hashes, IDs or numbering.'}},
     output:{schema:shape({directory:str,label:str}),render:text},
     async execute(args,exec) {
@@ -93,26 +115,30 @@ export function apply(ctx, config) {
   }))
   ctx.tools.register(defineTool({
     name:'scene_catalog', description:'Find procedural components or versioned individual assets and get the scene authoring contract before writing a Three.js world.',
-    parameters:{mode:{...mode,required:true},sceneType,query:{...str,description:'Optional keyword such as terrain, 岩石 or cup'},includeExample:{type:'boolean',description:'Include editable code for the chosen starting environment.'}},
-    output:{schema:shape({mode,entries:array(object),contract:array(str),examplePlan:object,exampleSource:str}),render:text},
+    parameters:{mode:{...mode,required:true},sceneType,request:{...str,description:'Original scene description for independent local requirement and room checks'},query:{...str,description:'Optional keyword such as terrain, 岩石 or cup'},includeExample:{type:'boolean',description:'Include editable code for the chosen starting environment.'}},
+    output:{schema:shape({mode,analysis:object,entries:array(object),contract:array(str),examplePlan:object,exampleBrief:object,exampleSource:str}),render:text},
     async execute(args) {
       const term = args.query?.trim().toLowerCase() || ''
       const type = args.sceneType ?? 'general'
       const entries = catalog.filter(e => (args.mode==='assets' || e.kind==='procedural') &&
         (term ? (e.id+' '+e.label).toLowerCase().includes(term) : !e.sceneTypes || e.sceneTypes.includes(type==='bedroom' ? 'interior' : type)))
-      return {mode:args.mode,entries,contract,examplePlan:await starterPlan(args.mode,type),
+      const exampleBrief=await starterBrief(type)
+      const guidance=contract.filter(line=>(type==='bedroom' || !line.startsWith('For bedroom')) &&
+        (args.mode==='assets' || !line.startsWith('In assets mode')))
+      return {mode:args.mode,entries,...(args.request && {analysis:analyzeRequest(args.request)}),contract:[designNotes[type],...guidance],examplePlan:await starterPlan(args.mode,type),
+        ...(exampleBrief && {exampleBrief}),
         ...(args.includeExample ? {exampleSource:await readStarter(type,'scene.js')} : {})}
     }
   }))
 
   ctx.tools.register(defineTool({
     name:'scene_init', description:'Create an editable Three.js + Vite scene. Choose general, interior, bedroom or landscape. Reruns add missing files and preserve existing edits.',
-    parameters:{directory:{...str,required:true,description:'Scene folder relative to session cwd'},mode:{...mode,required:true},sceneType},
+    parameters:{directory:{...str,required:true,description:'Scene folder relative to session cwd'},mode:{...mode,required:true},sceneType,brief:briefParameter},
     output:{schema:shape({directory:str,created:array(str),kept:array(str)}),render:text},
     async execute(args,exec) {
       const signal = AbortSignal.any([exec.signal,lifetime.signal])
       const io = await sceneDirectory(ctx,{...exec,signal},args.directory)
-      return initScene(io,args.mode,args.sceneType)
+      return initScene(io,args.mode,args.sceneType,args.brief)
     }
   }))
 
@@ -160,14 +186,15 @@ export function apply(ctx, config) {
       name: preview ? 'scene_preview' : 'scene_check',
       description: preview
         ? 'Open the project index.html, render fixed-camera PNGs and return its directory, runtime errors and a content hash. Older two-file scenes return standalone HTML. Paths are on the DSH host.'
-        : 'Inspect interpenetration, detached parts, mechanical joints, support, physical coverage, routes, lighting inventory and sky clipping. Fix issues by object, location or camera.',
+        : 'Inspect missing roles, access, occlusion, framing, interpenetration, detached parts, joints, support, routes, lighting and sky clipping. Fix issues by object, location or camera.',
       parameters:{
         directory:{...str,required:true,description:'Scene folder relative to session cwd, e.g. my-room'},
-        ...(preview ? {previewPass:{type:'string',enum:previewPasses,description:'beauty (default), neutral clay, both, fixtures-off, or lighting (beauty plus fixtures-off at identical viewpoints).'},includeImages:{type:'boolean',description:'Attach image blocks for a vision-capable model. Default returns text and saved references.'}} : {})
+        ...(preview ? {quality:{type:'string',enum:['standard','final'],description:'Standard 960x640, or final 1920x1280 at identical framing for high-resolution delivery.'},previewPass:{type:'string',enum:previewPasses,description:'review (checks + beauty, clay and indoor fixtures-off in one run), beauty (default), neutral clay, both, fixtures-off, or lighting (beauty plus fixtures-off at identical viewpoints).'},includeImages:{type:'boolean',description:'Attach image blocks for a vision-capable model. Default returns text and saved references.'}} : {})
       },
       output:{
         schema:shape({ok:{type:'boolean'},mode,revision:str,environment:object,errors:array(str),
-          ...(preview ? {views:array(object),html:object,projectDirectory:str} : {status:str,summary:array(str),issues:array(object),checked:object})}),
+          status:str,summary:array(str),issues:array(object),checked:object,
+          ...(preview && {views:array(object),html:object,projectDirectory:str})}),
         render(args,value) {
           const blocks = text(args,value)
           if (args.includeImages && value.views) for (const view of value.views) blocks.push({type:'image',attachment:view.image})
@@ -180,7 +207,7 @@ export function apply(ctx, config) {
           signal.throwIfAborted()
           const io = await sceneDirectory(ctx,{...exec,signal},args.directory)
           const {plan,html,files,revision} = await readScene(io)
-          const {shots,...result} = await inspect({plan,html,files,preview,previewPass:args.previewPass,config,signal})
+          const {shots,...result} = await inspect({plan,html,files,preview,previewPass:args.previewPass,quality:args.quality,config,signal})
           const base = {mode:plan.mode,revision,...result}
           if (!preview) return base
           const views = []
