@@ -96,16 +96,60 @@ export function windowLight(scene, {center, width, height, inward=new T.Vector3(
 }
 
 // Keep the contact radius in world metres so a close-up and a wide shot agree.
-export function contactShadows(renderer, scene, camera) {
+export function contactShadows(renderer, scene, camera, {radius=0.14, samples=8, intensity=0.58}={}) {
   const composer = new EffectComposer(renderer)
   // MSAA on the canvas alone does not cover the off-screen beauty pass.
   for (const rt of [composer.renderTarget1,composer.renderTarget2]) {
     rt.samples=Math.min(2,renderer.capabilities.maxSamples)
   }
   composer.addPass(new RenderPass(scene, camera))
-  const ao = new GTAOPass(scene,camera,1,1,undefined,{radius:0.14,samples:8},{samples:8})
-  ao.blendIntensity = 0.58
+  const ao = new GTAOPass(scene,camera,1,1,undefined,{radius,samples},{samples:8})
+  ao.blendIntensity = intensity
   composer.addPass(ao)
   composer.addPass(new OutputPass())
   return composer
+}
+
+// A sunlit room in metres. Use instead of windowLight. Keep a supplied HDR
+// environment or studio background. Aim the sun through the actual opening.
+export function daylitInterior(scene, {
+  center, width, height, inward=new T.Vector3(0,0,1),
+  focus, sunPosition, reach=3.5, bounce
+}) {
+  RectAreaLightUniformsLib.init()
+  const normal = inward.clone().normalize()
+  const target = focus ?? center.clone().addScaledVector(normal,2).setY(0)
+  if (!scene.environment) {
+    scene.environment = morningSky()
+    scene.environmentIntensity = 0.22
+    scene.background ??= scene.environment
+  }
+  const area = new T.RectAreaLight('#edf5ff',4.5,width,height)
+  area.position.copy(center)
+  area.lookAt(center.clone().add(normal))
+  area.userData.lightRole = 'daylight'
+  scene.add(area)
+  if (bounce) {
+    const fill = new T.RectAreaLight('#ffdeb6',1.28,bounce.width,bounce.height)
+    fill.position.copy(bounce.position)
+    fill.lookAt(bounce.target)
+    fill.userData.lightRole = 'fill'
+    scene.add(fill)
+  }
+  const sky = new T.HemisphereLight('#f4f5ff','#f9c995',0.29)
+  sky.userData.lightRole = 'fill'
+  const sun = new T.DirectionalLight('#ffe1b9',4.25)
+  sun.position.copy(sunPosition ?? center.clone().lerp(target,-1.5))
+  sun.target.position.copy(target)
+  sun.userData.lightRole = 'daylight'
+  sun.castShadow = true
+  sun.shadow.radius = 6
+  const far = Math.max(14,sun.position.distanceTo(target)+2*reach)
+  Object.assign(sun.shadow.camera,{left:-reach,right:reach,top:reach+0.4,bottom:-reach+0.4,near:0.2,far})
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.mapSize.set(2048,2048)
+  sun.shadow.normalBias = 0.0025
+  scene.add(sky,sun,sun.target)
+  return {createComposer:(renderer,world,camera)=>
+    contactShadows(renderer,world,camera,{radius:0.32,samples:16,intensity:0.9})}
 }

@@ -46,7 +46,7 @@ Studio 会提示模型在完成布局、主体、材质灯光及用户修改等�
 
 继续在同一段对话里说“把台灯移到桌子另一端，用刚才的两个机位再拍一次”，就能对照修改前后的画面。如果想用实拍纹理或现成的家具模型，可以让 DSH 从 [Poly Haven](https://polyhaven.com/) 选材。
 
-插件会把场景文件写入选定的工作区，并在 DSH 主机上运行 Chrome。搜索素材或首次导入素材时，DSH 主机需要能连接 Poly Haven。
+插件会把场景文件写入选定的工作区，并在 DSH 主机上运行 Chrome。搜索素材或导入本机尚未缓存的素材时，DSH 主机需要能连接 Poly Haven。
 
 **打开生成的工程。** 在刚才选定的工作区中运行以下命令。
 
@@ -57,6 +57,44 @@ npm run dev
 ```
 
 打开 Vite 打印的本地地址即可浏览。在 `scene.js` 中可以改几何、灯光和材质，在 `scene-plan.json` 中可以调机位。在同一目录运行 `npm run build` 可构建静态站点。
+
+### 新场景的视觉方向
+
+如果一句话仍留有影响很大的视觉选择，插件会提示模型在聊天里先问一个简短问题。已有明确方向、说了“交给你设计”或正在修改旧场景时可以直接继续。是否发问由宿主模型决定。
+
+`scene_catalog` 默认在 `art.options` 列出三件参考。选定 `visualStyle` 后，`miniature` 参考 3DECraft 的 [Tiny Isometric Room](https://sketchfab.com/3d-models/tiny-isometric-room-6db0b351424141099e30834c6115f40a)，`stylized-realism` 参考 kennethtzh 的 [Autumn Nest](https://sketchfab.com/3d-models/autumn-nest-9ff48b4830e2418f92e1b75afb160a52)，`low-poly` 参考 Zhenya 的 [Autumn House](https://sketchfab.com/3d-models/autumn-house-52772448c62348e0a4951b51758d5587)。对这三件作品，插件只提供原作链接和文字指导。其他风格可用 `custom`。
+
+微缩场景也可以追求拟真效果。向 `scene_catalog` 和 `scene_init.artDirection` 传入可选的 `rendering`，例如用 `miniature` 搭配 `realistic`，保留微缩构图，突出材质尺度、真实比例和接触阴影。选择 `stylized` 可强调造型概括和色彩统一。不传时沿用原有指导。这个选项为模型提供创作与审图建议，材质和灯光仍由场景代码实现。
+
+在用户委托设计且没有其他风格线索时，插件会建议模型将带家具的室内场景按拟真方向试做，并记录为假设。用户指定的风格、时段和机位优先。
+
+对 `interior` 或 `bedroom`，传入 `rendering: "realistic"` 后，`scene_catalog` 会返回 `art.finish`。支持图像输入的模型可加 `includeImages: true`，取得本地唱片室[全景](assets/references/interior-wide.png)和[近景](assets/references/interior-detail.png)。用全景检查主次和光影，用近景检查接缝、木纹与表面反光。家具和布局仍按当前需求设计。只有一个固定机位时，在同一张图上检查细节。纯文本模式保留要点，未看到图像时说明未核验的视觉效果。
+
+新建的室内工程提供可选的采光和木纹工具。日照场景可用 `window-light.js` 的 `return daylitInterior(scene,{center,width,height,inward,focus})` 替换原有窗光和后处理返回值。窗中心、朝内的法向和室内落光点使用世界坐标系下的 `Vector3`，尺寸以米计。可选 `bounce` 包含 `position`、`target`、`width` 和 `height`，用于模拟反射补光。使用重复纹理的木板可调用 `materials.js` 的 `boardGrain(mesh.geometry,{along:"v",offset:[0.2,0.4]})`，按纹理方向选择 u 或 v。每块板使用独立几何体，按米建模。已有工程会保留旧文件，调用前先检查导出。
+
+### 把素材和建模用在同一件作品里
+
+先保存能渲染的初稿并检查布局。固定机位，找出占画面最大的单调表面和一件焦点物品。分别检查纹理尺度与反光，以及边缘、接缝和接触阴影。用同一机位对比修改前后，再决定是否增加陈设。
+
+在拟真室内的 `assets` 模式下，`scene_catalog` 的 `art.finish.curated` 会返回[精选素材索引](assets/finishes/README.md)，包含 Poly Haven 的 ID、建议分辨率和调校方法。可把 ID 和工程目录直接交给 `scene_asset_import`，省去搜索步骤。插件包不包含这些模型和贴图。纯程序化模式只提供建模工具。
+
+导入时先复用工程文件，再查 DSH 主机缓存，未命中时联网下载并校验。工程保存独立副本，清理缓存不影响已有场景。macOS 的缓存目录为 `~/Library/Caches/dsh-threejs/polyhaven/v1`。Linux 使用 `$XDG_CACHE_HOME` 或 `~/.cache`，Windows 使用 `%LOCALAPPDATA%`，子目录相同。缓存按素材 ID 和分辨率区分，超出 256 MiB 时优先清理最早写入的条目。缓存不可写时仍可直接导入工程。
+
+| 想实现的效果 | 新工程中的做法 |
+| --- | --- |
+| 胡桃木圆桌 | 用 `loadMaterial` 加载 `american_walnut_veneer`，传入 `surfaceMeters:[1,1]`。把返回值交给 `roundTop('table_top',{radius:.52,thickness:.035,material})`，桌面与侧边分别映射纹理。 |
+| 柔和的地板反光 | 单次 UV 展开的地面使用 `herringbone_parquet`，传入 `surfaceMeters:[宽,深]` 和 `roughnessRange:[.36,.94]`。后者调整粗糙度范围，保留贴图里的局部变化。 |
+| 软装和食物 | 用 `loadModel` 加载 `mid_century_lounge_chair` 或 `croissant`。家具用 `floorContacts:true` 检查四个区域。小物件用 `baseContact:true` 选择最低点，另行确认稳定性和承托面大小。 |
+
+建模工具从 `./details.js` 导入。用 `finishMaterial` 选择 `ceramic`、`brass`、`linen` 或 `leather`。用 `stonewareCup` 制作有圈足和杯壁的陶杯，用 `tailoredCushion` 制作带滚边的坐垫。尺寸单位为米，原点在底面中心。嵌入已有承托点的组合件时传入 `contact:false`。斜腿用 `taperedLeg('front_left',{foot:[.22,.25],top:[.19,.45,.19],material})`，保持脚底水平。为独立物件登记名称和承托面。
+
+`scene_check` 和 `scene_preview` 的 `review` 模式在有导入文件时返回 `checked.assets`。`attached` 表示在启用显示的网格上找到了对应几何或贴图，`fetchedOnly` 表示读过文件但未确认挂接，`notRequested` 表示本次没有请求该文件。旧加载器可能缺少标记。备用素材不影响通过状态，最终仍要从画面判断物件是否入镜。
+
+模型可向 `scene_init` 传入如下 `artDirection`，独立保存到 `art-direction.json`。风格来源 `source` 可取原始描述 `request`、后续回答 `answer` 或设计假设 `assumption`。用户要求仍保留在 brief 中。重新初始化会保留已有文件。检查和预览将方向返回给模型用于对照，审美判断不计入几何检查的通过状态。
+
+```json
+{"style":"miniature","source":"answer","concept":"清晨的阅读角","focalPoint":"翻开的书","composition":"从正面看清阅读区","lighting":"柔和的侧光","preserve":["正面机位"]}
+```
 
 ## 简短描述与场景验收
 

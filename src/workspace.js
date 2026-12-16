@@ -1,3 +1,4 @@
+import { validateDirection } from './art-direction.js'
 import { validateBrief } from './brief.js'
 import path from 'node:path'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
@@ -54,7 +55,8 @@ export async function sceneDirectory(ctx, exec, directory) {
   }
 }
 
-export async function initScene(io,mode,sceneType,brief) {
+export async function initScene(io,mode,sceneType,brief,artDirection) {
+  if (artDirection!==undefined) artDirection=validateDirection(artDirection)
   if (brief!==undefined) brief=validateBrief(brief)
   const created = [], kept = []
   const requested = await starterPlan(mode,sceneType ?? 'general')
@@ -69,6 +71,7 @@ export async function initScene(io,mode,sceneType,brief) {
   const files=await starterFiles(mode,type)
   // Don't impose sample furniture or views on an existing custom project.
   if (!isNew) files.delete('scene-brief.json')
+  if (artDirection) files.set('art-direction.json',JSON.stringify(artDirection,null,2)+'\n')
   if (brief) files.set('scene-brief.json',JSON.stringify(brief,null,2)+'\n')
   for (const [file,content] of files) {
     if (file === planFile) continue

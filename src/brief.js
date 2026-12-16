@@ -161,5 +161,5 @@ export function inspectBrief({brief,plan,measurements,aliases}) {
     if (inventory.length>=512) { review.push({kind:'semantic_inventory_limit'}); break }
     inventory.push({...shapes.get(id),role,floor:!!(row?.grounded || floors.has(row?.mount?.on ?? row?.supportedBy))})
   }
-  return {issues,review,objects,endpoint,inventory}
+  return {issues,review,objects,...(endpoint && {endpoint}),inventory}
 }

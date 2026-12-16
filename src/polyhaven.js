@@ -1,3 +1,4 @@
+import { assetCache, assetCacheDirectory } from './asset-cache.js'
 import { createHash } from 'node:crypto'
 import { projectEntries, projectSizeLimit } from './project.js'
 
@@ -96,8 +97,24 @@ function embedModel(main, resources) {
 
 // Both DSH filesystem backends support atomic UTF-8 creation. Embed binary resources
 // in one portable JSON file, so cancellation never publishes a half-imported asset.
-export function polyHaven(fetcher = fetch) {
+export function polyHaven(fetcher = fetch, {cacheDir=assetCacheDirectory()}={}) {
+  const bundles = assetCache(cacheDir)
   const cache = new Map()
+  // Suggest individual queries from the current catalog only. Do not silently
+  // weaken the requested match or fetch variants for unrelated products.
+  function suggestQueries({query,kind='material'}) {
+    const catalog=cache.get(kind)
+    if (!catalog || catalog.expires < Date.now()) return []
+    const terms=[...new Set(query.trim().toLowerCase().split(/\s+/))]
+    if (terms.length<2) return []
+    const titles=new Set()
+    for (const [id,info] of Object.entries(catalog.data)) {
+      if (safeId.test(id) && info.type===types[kind]) {
+        for (const word of (info.name+' '+id).toLowerCase().split(/[^a-z0-9]+/)) titles.add(word)
+      }
+    }
+    return terms.filter(term=>titles.has(term)).slice(0,3)
+  }
   const pendingWrites = new Map()
   // Concurrent imports into the same room share the remaining preview budget.
   async function publish(io, dest, body, signal) {
@@ -160,13 +177,33 @@ export function polyHaven(fetcher = fetch) {
     if (plan.mode!=='assets' || !await io.exists('index.html')) throw new Error('Run scene_init in assets mode for this scene first')
     const path = '/assets/polyhaven/'+id+'/'+resolution+'.json'
     const dest = 'public'+path
-    async function existing() {
-      const {asset,...content} = JSON.parse(await io.read(dest))
+    function verify(body) {
+      const {asset,...content} = JSON.parse(body)
       if (asset?.id!==id || asset.resolution!==resolution || !['material','model'].includes(asset.kind)) throw new Error('Unexpected existing asset file: '+dest)
       if (digest('sha256',JSON.stringify(content))!==asset.contentSha256) throw new Error('Local asset checksum mismatch: '+dest)
-      return {path,asset,reused:true}
+      return asset
+    }
+    async function existing() {
+      return {path,asset:verify(await io.read(dest)),reused:true}
     }
     if (await io.exists(dest)) return existing()
+    signal.throwIfAborted()
+    const key=id+'.'+resolution+'.json'
+    let cached
+    try {
+      const body=await bundles.read(key,signal)
+      if (body) {
+        const asset=verify(body)
+        if (asset.source==='https://polyhaven.com/a/'+id && asset.license==='CC0-1.0') cached={asset,body}
+      }
+    } catch {
+      // A corrupt or inaccessible host cache is a miss. Scene errors still propagate.
+      signal.throwIfAborted()
+    }
+    if (cached) {
+      const added=await publish(io,dest,cached.body,signal)
+      return added ? {path,asset:cached.asset,reused:false} : existing()
+    }
     const [info,files] = await Promise.all([json('/info/'+id,signal),json('/files/'+id,signal)])
     if (![1,2].includes(info.type)) throw new Error('Choose a texture or model from scene_asset_search')
     const asset = {...metadata(id,info),resolution,sourceRevision:info.files_hash ?? null, files:[]}
@@ -185,8 +222,11 @@ export function polyHaven(fetcher = fetch) {
     const content = asset.kind==='material' ? {maps:Object.fromEntries(resources)} : {gltf:embedModel(main,resources)}
     signal.throwIfAborted()
     asset.contentSha256 = digest('sha256',JSON.stringify(content))
-    const added = await publish(io,dest,JSON.stringify({asset,...content}),signal)
+    const body=JSON.stringify({asset,...content})
+    const added = await publish(io,dest,body,signal)
+    // The project is complete even when the host cache is read-only or full.
+    if (added) await bundles.save(key,body).catch(()=>{})
     return added ? {path,asset,reused:false} : existing()
   }
-  return {search,thumbnail,importAsset}
+  return {search,suggestQueries,thumbnail,importAsset}
 }

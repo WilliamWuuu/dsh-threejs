@@ -79,3 +79,20 @@ export function oakFinish(width, depth, {planks = true} = {}) {
   map.colorSpace = T.SRGBColorSpace
   return new T.MeshStandardMaterial({map,bumpMap:detail,bumpScale:0.0017,roughnessMap:detail})
 }
+
+// For an unscaled box or bevelled panel in metres, with its own geometry.
+// Map each face along its longer edge. Vary offset per board to avoid twins.
+export function boardGrain(geometry, {along='v', offset=[0,0], density=[1,1]}={}) {
+  const {position,normal,uv} = geometry.attributes
+  geometry.computeBoundingBox()
+  const {x:w,y:h,z:d} = geometry.boundingBox.getSize(new T.Vector3())
+  for (let i=0;i<position.count;i++) {
+    const x=position.getX(i), y=position.getY(i), z=position.getZ(i)
+    const axis = Math.abs(normal.getY(i))>.6 ? 'y' : Math.abs(normal.getX(i))>.6 ? 'x' : 'z'
+    let [long,short] = axis==='y' ? [x,z] : axis==='x' ? [z,y] : [x,y]
+    if ((axis==='y'?d:h) > (axis==='x'?d:w)) [long,short]=[short,long]
+    const [u,v] = along==='u' ? [long,short] : [short,long]
+    uv.setXY(i,offset[0]+u*density[0],offset[1]+v*density[1])
+  }
+  uv.needsUpdate=true
+}

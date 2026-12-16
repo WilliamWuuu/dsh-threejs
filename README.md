@@ -46,7 +46,7 @@ Studio asks the agent to call `scene_publish` with a short description at meanin
 
 You can refine it in the same chat. Try “move the lamp to the other end of the table and render the same two views again.” For a scene with photographic textures or furniture models, ask DSH to use assets from [Poly Haven](https://polyhaven.com/).
 
-The plugin writes scene files to the selected workspace and runs Chrome on the DSH host. Searching for assets or importing them for the first time requires network access to Poly Haven from that host.
+The plugin writes scene files to the selected workspace and runs Chrome on the DSH host. Searches and uncached imports require network access to Poly Haven from that host.
 
 **Open the result.** Run these commands from the workspace where DSH created the project.
 
@@ -57,6 +57,40 @@ npm run dev
 ```
 
 Open the local URL printed by Vite. Edit geometry, lights, and materials in `scene.js`, or move a camera in `scene-plan.json`. To build the scene as a static site, run `npm run build` in the same folder.
+
+### Visual direction for new scenes
+
+For an open-ended new brief, the plugin prompts the model to ask one short visual question in chat when the answer would change the design. Give a style or say “you decide” to proceed directly. The host model handles the conversation.
+
+By default, `scene_catalog` lists references in `art.options`. Pass `visualStyle` to get specific guidance. The `miniature`, `stylized-realism` and `low-poly` directions draw on [Tiny Isometric Room by 3DECraft](https://sketchfab.com/3d-models/tiny-isometric-room-6db0b351424141099e30834c6115f40a), [Autumn Nest by kennethtzh](https://sketchfab.com/3d-models/autumn-nest-9ff48b4830e2418f92e1b75afb160a52), and [Autumn House by Zhenya](https://sketchfab.com/3d-models/autumn-house-52772448c62348e0a4951b51758d5587). The plugin supplies links and text guidance for these three works. Use `custom` for other looks.
+
+Use the optional `rendering` field in `scene_catalog` and `scene_init.artDirection` to request `realistic` or `stylized` treatment independently of the reference. A miniature with realistic treatment retains its cutaway composition and adds review cues for surface scale and light. This guides authoring and review. The scene code implements the actual look.
+
+When design is delegated for a furnished interior with no conflicting cues, the workflow suggests realistic treatment as an assumption. Explicit style, time of day and camera choices take priority.
+
+For `interior` and `bedroom` with `rendering: "realistic"`, `scene_catalog` returns written cues in `art.finish`. Vision models can request `includeImages: true` to compare [wide](assets/references/interior-wide.png) and [detail](assets/references/interior-detail.png) renders of one listening room. Use them to judge focal hierarchy, contact shadows, joinery and surface response. Keep the requested subject and layout. Check details in the same frame for a single locked camera. Text-only models should disclose unverified visual checks.
+
+New room projects include optional daylight and grain helpers. For sunlit rooms, replace the starter window light and composer return with `return daylitInterior(scene,{center,width,height,inward,focus})` from `window-light.js`. Use world-space Vector3s for the opening centre, inward normal and floor focus, with dimensions in metres. An optional `bounce` takes `position`, `target`, `width` and `height` for a reflected fill. For a repeating wood texture on a unique panel geometry in metres, use `boardGrain(mesh.geometry,{along:"v",offset:[0.2,0.4]})` from `materials.js`. Choose u or v to match the grain axis. Check exports before using either helper in an existing project, as initialization preserves older files.
+
+### Combining assets and modeled details
+
+Save and check a runnable draft. Keep the camera fixed and refine one dominant surface and one focal object. Check texture scale, reflected light, joints and contact shadows before adding more props.
+
+For realistic rooms in assets mode, `scene_catalog` returns a [curated index](assets/finishes/README.md) in `art.finish.curated`. It contains Poly Haven IDs, suggested resolutions and usage notes. Pass a listed ID and directory directly to `scene_asset_import` to skip search. The plugin ships no Poly Haven model or texture files.
+
+Imports use the existing project file first, then the DSH host cache, then a verified download. Each project keeps its own copy and works after cache removal. The cache lives in `~/Library/Caches/dsh-threejs/polyhaven/v1` on macOS. Linux uses the same subdirectory under `$XDG_CACHE_HOME` or `~/.cache`, and Windows under `%LOCALAPPDATA%`. Entries are keyed by asset ID and resolution. Above 256 MiB, the oldest downloads are evicted first. Imports still work if the host cannot write the cache.
+
+| Use | New project recipe |
+| --- | --- |
+| Walnut tabletop | Load `american_walnut_veneer` with `loadMaterial(path,{surfaceMeters:[1,1]})`. Pass it to `roundTop('table_top',{radius:.52,thickness:.035,material})` for separate face and edge UVs. |
+| Satin floor | For a 0..1 UV span, load `herringbone_parquet` with `surfaceMeters:[width,depth]` and `roughnessRange:[.36,.94]` to retain local variation while reducing glare. |
+| Upholstery and food | Use `loadModel` with `mid_century_lounge_chair` and `floorContacts:true` for four quadrants, or `croissant` and `baseContact:true` for the lowest vertex. Verify stability and footprint separately. |
+
+Both modes include `./details.js`. Use `finishMaterial` with `ceramic`, `brass`, `linen` or `leather`. Use `stonewareCup` for a turned vessel or `tailoredCushion` for a crowned seat with piping. Dimensions are in metres with a bottom centre origin. Set `contact:false` inside an assembly with its own base. Use `taperedLeg('front_left',{foot:[.22,.25],top:[.19,.45,.19],material})` for a splayed leg with a level foot. Register independent objects and supports in the plan.
+
+When imports exist, `scene_check` and `scene_preview` in review mode return `checked.assets`. The `attached` list identifies tagged geometry or textures on visible scene nodes. The `fetchedOnly` list leaves attachment unverified, including for legacy loaders. Files in `notRequested` were never requested during the run. Spare files do not affect pass status. Check actual camera coverage in the render.
+
+The optional `scene_init` argument `artDirection` saves `style`, `source` (request, answer or assumption), `concept`, `focalPoint`, `composition`, `lighting` and optional `preserve` notes in `art-direction.json`. Keep user requirements in the brief. Checks and previews return the saved direction for review without scoring taste. Initialization preserves existing files.
 
 ## Planning and review
 

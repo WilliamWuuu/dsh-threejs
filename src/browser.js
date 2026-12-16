@@ -12,6 +12,16 @@ import { captureRenderer, inspectGround, inspectSky } from './spatial.js'
 import { captureViews } from './preview.js'
 import { createMounting } from '../examples/bedroom/mounts.js'
 
+// Rounding near-zero coordinates or contact gaps can produce -0. DSH refuses
+// the entire tool response if a number changes during a JSON round trip.
+// Canonicalize only signed zero in the completed report, never the render buffers.
+function normalizeZeros(report) {
+  for (const [key,value] of Object.entries(report)) {
+    if (Object.is(value,-0)) report[key]=0
+    else if (value && typeof value==='object') normalizeZeros(value)
+  }
+}
+
 async function check(page, plan, brief, views) {
   const issues = await page.evaluate(hasRoute => [...studio.geometryIssues(), ...(hasRoute ? studio.walkRoute() : [])],plan.route.length > 0)
   const three = await page.evaluateHandle(()=>window.__dshRenderState.THREE)
@@ -56,6 +66,34 @@ async function check(page, plan, brief, views) {
     route:plan.route, ground:spatial.ground
   }}
 }
+// Diagnostics only. Fetching a bundle is weaker evidence than finding its
+// geometry or texture in the scene. Neither proves visibility from a camera.
+async function assetUsage(page,paths,requested) {
+  const attached=await page.evaluate(paths=>{
+    const found=new Set(), known=new Set(paths)
+    function record(resource) {
+      const path=resource?.userData?.polyHavenPath
+      if (known.has(path)) found.add(path)
+    }
+    window.__dshRenderState.scene.traverseVisible(node=>{
+      if (!node.isMesh) return
+      const materials=Array.isArray(node.material) ? node.material : [node.material]
+      for (const material of materials) {
+        if (!material?.visible) continue
+        record(node.geometry)
+        for (const value of Object.values(material)) if (value?.isTexture) record(value)
+      }
+    })
+    return [...found].sort()
+  },paths)
+  return {
+    attached,
+    fetchedOnly:paths.filter(path=>requested.has(path) && !attached.includes(path)),
+    notRequested:paths.filter(path=>!requested.has(path) && !attached.includes(path)),
+    scope:'Attached means tagged geometry or maps on visible scene nodes, not camera coverage. Legacy or custom loaders can leave use unverified. Unused files do not fail checks.'
+  }
+}
+
 // Serve a bounded project snapshot or a legacy standalone document to a fresh browser.
 export async function inspect({html, files, plan, preview, previewPass='beauty', quality='standard', config = {}, signal}) {
   signal?.throwIfAborted()
@@ -92,6 +130,12 @@ export async function inspect({html, files, plan, preview, previewPass='beauty',
     })
     await context.routeWebSocket('**/*', socket => socket.close())
     const page = await context.newPage()
+    const paths=checking && files ? [...files.keys()].filter(key=>
+      /^public\/assets\/polyhaven\/[\w-]+\/[12]k\.json$/.test(key)).map(key=>key.slice(6)).sort() : []
+    const requested=new Set()
+    if (paths.length) page.on('response',response=>{
+      if (response.ok() && response.url().startsWith(url)) requested.add(new URL(response.url()).pathname)
+    })
     page.on('pageerror', e=>record(e.message))
     page.on('console', m=>{ if (m.type() === 'error') record(m.text()) })
     await page.goto(url, {waitUntil:'domcontentloaded'})
@@ -109,11 +153,13 @@ export async function inspect({html, files, plan, preview, previewPass='beauty',
             if (plan.views.some(v=>v.id===rule.id)) audit.views.push(await page.evaluate(measureView,{id:rule.id,rule}))
           }
           checks = await check(page,plan,brief,audit.views)
+          if (paths.length) checks.checked.assets=await assetUsage(page,paths,requested)
         } else record('Cannot inspect geometry: the viewer did not expose a rendered Three.js scene.')
       }
     }
     if (checking && errors.length) checks.status='failed'
     const environment = {pluginVersion:manifest.version, browserVersion:browser.version(),quality}
+    normalizeZeros(checks)
     const summary = !checking ? {} : {summary:summarizeCheck(checks,errors)}
     return {ok:!errors.length && (!checking || checks.status==='passed'), ...summary, errors, ...checks, environment, shots}
   } finally {

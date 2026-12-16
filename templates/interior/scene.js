@@ -21,7 +21,6 @@ export function buildScene({ THREE: T, scene, plan, kit }) {
     structure.add(mesh)
     return mesh
   }
-  scene.background = new T.Color('#c5d9e1')
   const floor = slab(width, thickness, depth, 0, -thickness/2, 0, floorFinish)
   floor.name = 'floor'
   floor.userData.ground = true

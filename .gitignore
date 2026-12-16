@@ -3,3 +3,8 @@ out/
 *.tgz
 .DS_Store
 dist/
+
+# Curated recommendations only. Imported bundles belong to the host and scene.
+/assets/finishes/*
+!/assets/finishes/index.json
+!/assets/finishes/README.md

@@ -4,6 +4,11 @@ export function summarizeCheck({status, checked, issues = []}, errors = []) {
   const lines = [`Scene check: ${status}`]
   if (errors.length) lines.push(`Rendering error: ${errors[0]}`)
   if (!checked) return lines
+  if (checked.assets) {
+    const {notRequested,fetchedOnly}=checked.assets
+    if (notRequested.length) lines.push(`No request for ${notRequested.length} saved asset(s), including ${notRequested[0]}. If intended for this shot, load and apply before searching again.`)
+    if (fetchedOnly.length) lines.push(`Attachment unverified for ${fetchedOnly.length} fetched asset(s). Check custom loaders and scene assignments in checked.assets.`)
+  }
   if (checked.quality) {
     const {semantic,views}=checked.quality
     if (semantic) lines.push('Local role checks from '+semantic.source+': '+semantic.requirements.length+

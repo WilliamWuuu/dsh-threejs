@@ -21,10 +21,12 @@ async function render(plan,source,preview=false) {
   const doc = await buildDocument(plan,source)
   return inspect({...doc,plan,preview,config:{executablePath:process.env.CHROME_PATH}})
 }
-function registerScenePlugin() {
+function registerScenePlugin(attachments,services={}) {
   const tools = new Map()
   const sections = new Map()
   apply({
+    attachments,
+    ...services,
     effect(){},
     tools:{register(tool){ tools.set(tool.name,tool) },get(name,_scope,toolSet){ return (toolSet ?? tools).get(name) }},
     systemPrompt:{section(section){ sections.set(section.name,section) }}
@@ -290,4 +292,172 @@ test('custom briefs are validated before writes and hashed independently of plan
   io.files.delete('scene-brief.json')
   await initScene(io,'procedural','interior')
   assert.equal(io.files.has('scene-brief.json'),false)
+})
+
+test('catalog offers approved references and keeps art guidance separate from requirements',async()=>{
+  const {tools}=registerScenePlugin()
+  const catalog=visualStyle=>tools.get('scene_catalog').execute({mode:'procedural',request:'空房，只要一个机位',...(visualStyle && {visualStyle})})
+  const base=await catalog()
+  assert.deepEqual(base.art.options.map(o=>o.id),['M1','R1','L5'])
+  for (const {style,id} of base.art.options) {
+    const item=await catalog(style)
+    assert.equal(item.art.reference.id,id)
+    assert.ok(item.art.reference.review)
+    assert.deepEqual(item.analysis,base.analysis)
+    assert.deepEqual(item.entries,base.entries)
+  }
+  const low=await catalog('low-poly')
+  assert.equal(low.art.reference.title,'Autumn House')
+  assert.match(low.art.reference.review,/primitives/)
+  assert.equal((await catalog('custom')).art.reference,undefined)
+})
+
+test('art direction survives edits and participates in revision checks without changing a brief',async()=>{
+  const {reviewDirection}=await import('../src/art-direction.js')
+  const io=sceneMemory()
+  const art={style:'miniature',source:'answer',concept:'reading nook',focalPoint:'desk',composition:'locked front',lighting:'side light',preserve:['camera']}
+  await assert.rejects(initScene(io,'procedural','interior',undefined,{...art,source:'unknown'}),/art-direction/)
+  assert.equal(io.files.size,0)
+  await initScene(io,'procedural','interior',undefined,art)
+  const first=await readScene(io)
+  assert.deepEqual(reviewDirection(first.files).direction,art)
+  assert.ok(reviewDirection(first.files).review)
+  await initScene(io,'procedural','interior',undefined,{...art,style:'custom'})
+  assert.equal((await readScene(io)).revision,first.revision)
+  io.files.set('art-direction.json',Buffer.from(JSON.stringify({...art,lighting:'sunset'})))
+  const next=await readScene(io)
+  assert.notEqual(next.revision,first.revision)
+  assert.deepEqual(next.files.get('scene-brief.json'),first.files.get('scene-brief.json'))
+  io.files.set('art-direction.json',Buffer.from('{'))
+  assert.ok(reviewDirection((await readScene(io)).files).warning)
+  io.files.delete('art-direction.json')
+  assert.equal(reviewDirection((await readScene(io)).files),undefined)
+})
+
+test('a miniature keeps its composition guide when the rendering treatment changes',async()=>{
+  const {tools}=registerScenePlugin()
+  const query={mode:'assets',sceneType:'interior',visualStyle:'miniature',request:'微缩唱片室'}
+  const catalog=tools.get('scene_catalog')
+  const before=await catalog.execute(query)
+  const realistic=await catalog.execute({...query,rendering:'realistic'})
+  const stylized=await catalog.execute({...query,rendering:'stylized'})
+  assert.equal(before.art.treatment,undefined)
+  assert.deepEqual(realistic.art.reference,before.art.reference)
+  assert.deepEqual(realistic.analysis,before.analysis)
+  assert.notEqual(realistic.art.treatment.build,stylized.art.treatment.build)
+  const {reviewDirection}=await import('../src/art-direction.js')
+  const io=sceneMemory()
+  const art={style:'miniature',source:'request',rendering:'realistic',concept:'listening room',
+    focalPoint:'chair',composition:'isometric',lighting:'window',preserve:['layout','camera']}
+  await assert.rejects(initScene(io,'assets','interior',undefined,{...art,rendering:'unsupported'}),/art-direction/)
+  assert.equal(io.files.size,0)
+  await initScene(io,'assets','interior',undefined,art)
+  const {direction,review}=reviewDirection((await readScene(io)).files)
+  assert.deepEqual(direction,art)
+  assert.ok(review.includes(realistic.art.reference.review))
+  assert.ok(review.includes(realistic.art.treatment.review))
+  assert.equal((await catalog.execute(query)).art.treatment,undefined)
+})
+
+test('room finish examples are opt-in, scoped and usable without image attachments',async()=>{
+  const saved=[]
+  const {tools}=registerScenePlugin({async saveImage({name,mediaType,data}){
+    saved.push({name,mediaType,signature:data.toString('ascii',1,4)})
+    return {name}
+  }})
+  const catalog=tools.get('scene_catalog')
+  const args={mode:'procedural',sceneType:'interior',rendering:'realistic',includeImages:true}
+  for(const change of [{sceneType:'landscape'},{rendering:'stylized'},{sceneType:'general'}]) {
+    assert.equal((await catalog.execute({...args,...change})).art.finish,undefined)
+  }
+  const plain=await catalog.execute({...args,includeImages:false})
+  assert.equal(plain.art.finish.views,undefined)
+  assert.equal(saved.length,0)
+  const result=await catalog.execute(args)
+  assert.deepEqual(saved,['wide','detail'].map(view=>({name:'interior-'+view+'.png',mediaType:'image/png',signature:'PNG'})))
+  assert.deepEqual(catalog.output.render(args,result).map(block=>block.type),['text','image','image'])
+  assert.deepEqual(result.examplePlan,plain.examplePlan)
+  assert.ok(!plain.art.finish.views)
+  const offline=registerScenePlugin({async saveImage(){throw Error('no storage')}}).tools.get('scene_catalog')
+  const fallback=await offline.execute({...args,sceneType:'bedroom'})
+  assert.ok(fallback.art.finish.views.every(v=>v.warning))
+  assert.equal(fallback.art.finish.review,plain.art.finish.review)
+  assert.equal(offline.output.render(args,fallback).length,1)
+  const {reviewDirection}=await import('../src/art-direction.js')
+  const art={style:'custom',rendering:'realistic',source:'answer',concept:'a room',focalPoint:'bed',composition:'locked',lighting:'night'}
+  const files=new Map([['art-direction.json',Buffer.from(JSON.stringify(art))]])
+  assert.ok(reviewDirection(files,'bedroom').review.includes(plain.art.finish.review))
+  assert.ok(!reviewDirection(files,'general').review.includes(plain.art.finish.review))
+})
+
+test('board UVs follow the long face dimension and retain metre scale',async()=>{
+  const {boardGrain}=await import('../templates/shared/materials.js')
+  const {BoxGeometry}=await import('three')
+  for (const dimensions of [[2,.1,.4],[.1,2,.4],[.4,.1,2]]) {
+    const board=new BoxGeometry(...dimensions)
+    const {position,uv}=board.attributes
+    const original=position.array.slice()
+    for (const along of ['u','v']) {
+      boardGrain(board,{along,offset:[1,1]})
+      const long=new Set(), short=new Set()
+      for(let i=0;i<uv.count;i++){
+        long.add(along==='v'?uv.getY(i):uv.getX(i))
+        short.add(along==='v'?uv.getX(i):uv.getY(i))
+      }
+      assert.equal(Math.max(...long)-Math.min(...long),2)
+      assert.ok(Math.abs(Math.max(...short)-Math.min(...short)-.4)<1e-6)
+      assert.equal(Math.min(...long),0)
+      assert.deepEqual(position.array,original)
+    }
+  }
+})
+
+test('initialization distinguishes the brief from the plan and preserves strict fields',async()=>{
+  const {tools}=registerScenePlugin()
+  const catalog=await tools.get('scene_catalog').execute({mode:'assets',sceneType:'interior'})
+  assert.ok(catalog.contract.some(line=>line.includes('exampleBrief') && line.includes('placementRole')))
+  const init=tools.get('scene_init')
+  const brief={intent:'small room',objects:[{id:'shell',placementRole:'foundation'}],views:[]}
+  await assert.rejects(init.execute({mode:'assets',directory:'room',brief}),/placementRole/)
+  assert.match(init.parameters.properties.brief.description,/scene-plan.json/)
+})
+
+test('the registered tools distinguish an unchanged starter from an authored draft',async()=>{
+  const io=sceneMemory()
+  const name=path=>path.slice('room/'.length)
+  const fs={
+    resolve:p=>p, contains:()=>true, processPath:p=>p,
+    stat:path=>io.exists(name(path)), lstat:async()=>({type:'directory'}),
+    writeText:async(path,content)=>{await io.create(name(path),content);return {version:'1'}},
+    listDir:path=>io.list(name(path)),readBytes:path=>io.read(name(path))
+  }
+  const {tools}=registerScenePlugin(undefined,{fs,get(){},emit(){}})
+  const exec={signal:new AbortController().signal}
+  const args={directory:'room',mode:'procedural',sceneType:'general'}
+  const init=()=>tools.get('scene_init').execute(args,exec)
+  assert.match((await init()).nextStep,/scene.js/)
+  assert.equal((await init()).nextStep,undefined)
+  const check=()=>tools.get('scene_check').execute({directory:'room'},exec)
+  const before=await check()
+  assert.match(before.authoringNote,/matches the starter/)
+  assert.deepEqual(before,JSON.parse(JSON.stringify(before)))
+  io.files.set('scene.js',Buffer.from((await io.read('scene.js')).toString()+'\n// authored revision\n'))
+  assert.equal((await check()).authoringNote,undefined)
+})
+
+test('realistic rooms offer hand-built details in both modes and curated suggestions only for assets',async()=>{
+  const catalog=registerScenePlugin().tools.get('scene_catalog')
+  for(const mode of ['procedural','assets']){
+    const {art}=await catalog.execute({mode,sceneType:'interior',rendering:'realistic'})
+    assert.match(art.finish.tools.join(' '),/stonewareCup/)
+    if(mode==='assets')assert.equal(art.finish.curated.filter(o=>o.provider==='polyhaven' && o.resolution==='1k').length,4)
+    else assert.equal(art.finish.curated,undefined)
+    assert.equal(art.finish.offline,undefined)
+    const io=sceneMemory()
+    await initScene(io,mode,'interior')
+    assert.match(String(await io.read('details.js')),/tailoredCushion/)
+    io.files.set('details.js',Buffer.from('// user edits'))
+    await initScene(io,mode,'interior')
+    assert.equal(String(await io.read('details.js')),'// user edits')
+  }
 })

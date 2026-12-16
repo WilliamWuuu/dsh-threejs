@@ -26,7 +26,7 @@ export async function starterBrief(type) {
 // A null type is used only when repairing an existing, untyped scene.
 export async function starterFiles(mode, sceneType = 'general') {
   const files = new Map()
-  const companions = sceneType ? ['materials.js','landscape.js'] : []
+  const companions = sceneType ? ['materials.js','details.js','landscape.js'] : []
   if (sceneType === 'interior' || sceneType === 'bedroom') companions.push('window-light.js')
   if (mode === 'assets') companions.push('external-assets.js')
   for (const name of [...entryFiles, ...companions, ...(mode === 'assets' ? assetFiles : [])]) {
@@ -54,7 +54,7 @@ export async function* projectEntries(io,folder='') {
     if (entry.name.startsWith('.') || ['dist','node_modules'].includes(entry.name)) continue
     const name = folder ? folder+'/'+entry.name : entry.name
     if (entry.type === 'directory' && (folder || ['src','public'].includes(name))) yield* projectEntries(io,name)
-    if (entry.type === 'file' && (folder || name==='scene-brief.json' || entryFiles.includes(name) || /\.(?:m?js|css)$/.test(name))) yield {name,size:entry.size}
+    if (entry.type === 'file' && (folder || name==='scene-brief.json' || name==='art-direction.json' || entryFiles.includes(name) || /\.(?:m?js|css)$/.test(name))) yield {name,size:entry.size}
   }
 }
 

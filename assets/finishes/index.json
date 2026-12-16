@@ -1,0 +1,30 @@
+[
+  {
+    "id": "american_walnut_veneer",
+    "kind": "material",
+    "use": "Cabinet fronts and tabletops. Use surfaceMeters:[1,1] with metre UVs, grain along V. Offset adjacent boards.",
+    "provider": "polyhaven",
+    "resolution": "1k"
+  },
+  {
+    "id": "herringbone_parquet",
+    "kind": "material",
+    "use": "Floor. Use surfaceMeters:[width,depth] for a single 0..1 UV span. The repeat is 3.4 m. Try roughnessRange:[0.36,0.94] for satin wood.",
+    "provider": "polyhaven",
+    "resolution": "1k"
+  },
+  {
+    "id": "mid_century_lounge_chair",
+    "kind": "model",
+    "use": "Upholstered lounge chair. Try heightMeters:1.08, floorContacts:true. Check seat height and clearance.",
+    "provider": "polyhaven",
+    "resolution": "1k"
+  },
+  {
+    "id": "croissant",
+    "kind": "model",
+    "use": "Pastry. Start with heightMeters:0.065, baseContact:true. Mount on a plate and check the footprint.",
+    "provider": "polyhaven",
+    "resolution": "1k"
+  }
+]

@@ -15,6 +15,8 @@ async function run(edit,preview=false) {
   const result=await inspect({...project,preview,previewPass:'review',config:{executablePath:process.env.CHROME_PATH}})
   // A browser error can prevent checks from producing any issues or measurements.
   assert.deepEqual(result.errors,[])
+  const {shots,...report}=result
+  assert.deepEqual(report,JSON.parse(JSON.stringify(report)), 'DSH requires lossless JSON for diagnostics')
   return result
 }
 
@@ -133,4 +135,21 @@ test('isolated masks distinguish occlusion from clipping and respect locked came
   assert.ok(row.isolatedPixels>4)
   assert.ok(review.some(r=>r.kind==='subject_occluded' && r.object==='lamp'))
   assert.ok(!views[0].suggestedTarget && !views[0].suggestedView && !views[0].candidatesTested)
+})
+
+test('the daylight finish works without downloaded assets in a different room',async()=>{
+  const result=await run((_plan,brief,files)=>{
+    delete brief.routeTo
+    const source=files.get('scene.js')
+      .replace('contactShadows, windowLight','daylitInterior')
+      .replace('windowLight(scene,','const finish = daylitInterior(scene,')
+      .replace('  return {createComposer:contactShadows}',`
+        if (!scene.background?.isTexture || scene.background !== scene.environment)
+          throw Error('A flat background hides the window view')
+        return finish`)
+    assert.match(source,/const finish = daylitInterior\(scene,/)
+    files.set('scene.js',source)
+  },true)
+  assert.equal(result.status,'passed',JSON.stringify(result.issues))
+  assert.equal(result.shots.filter(s=>s.pass==='beauty').length,3)
 })

@@ -13,7 +13,7 @@
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
   },
-  "files": ["src", "studio/dist/client.js", "shared", "viewer", "assets", "templates", "examples/bedroom/*.js", "examples/bedroom/*.json", "examples/bedroom/index.html", "examples/bedroom/public", "cordis.patch.yml", "README.md", "CONTRIBUTING.md", "docs/images"],
+  "files": ["src", "studio/dist/client.js", "shared", "viewer", "assets/catalog.json", "assets/finishes/index.json", "assets/finishes/README.md", "assets/references", "templates", "examples/bedroom/*.js", "examples/bedroom/*.json", "examples/bedroom/index.html", "examples/bedroom/public", "cordis.patch.yml", "README.md", "CONTRIBUTING.md", "docs/images"],
   "scripts": {
     "build:studio": "node studio/build.js",
     "prepack": "npm run build:studio",
