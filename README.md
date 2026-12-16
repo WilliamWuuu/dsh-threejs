@@ -1,5 +1,7 @@
 # DSH Three.js
 
+[![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/williamwuuu/dsh-threejs)
+
 **English** · [简体中文](README.zh-CN.md)
 
 Describe a room, a landscape, or an exhibit in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness). Get an editable Three.js project, PNGs from the camera angles you choose, and a report on how the objects fit together.

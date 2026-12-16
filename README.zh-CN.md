@@ -1,5 +1,7 @@
 # DSH Three.js
 
+[![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/williamwuuu/dsh-threejs)
+
 [English](README.md) · **简体中文**
 
 在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 里描述一个房间、一处地形或一件展品，就能得到可编辑的 Three.js 工程、指定机位的 PNG 成图，以及一份物件摆放和通行检查报告。
