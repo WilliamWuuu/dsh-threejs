@@ -28,7 +28,7 @@ To install from a local checkout, run these commands in the repository root.
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add ./dsh-threejs-1.0.2.tgz
+dsh plugin --profile web add ./dsh-threejs-1.0.3.tgz
 dsh --profile web
 ```
 
@@ -78,7 +78,7 @@ New room projects include optional daylight and grain helpers. For sunlit rooms,
 
 Save and check a runnable draft. Keep the camera fixed and refine one dominant surface and one focal object. Check texture scale, reflected light, joints and contact shadows before adding more props.
 
-For realistic rooms in assets mode, `scene_catalog` returns a [curated index](assets/finishes/README.md) in `art.finish.curated`. It contains Poly Haven IDs, suggested resolutions and usage notes. Pass a listed ID and directory directly to `scene_asset_import` to skip search. The plugin ships no Poly Haven model or texture files.
+For realistic rooms in assets mode, `scene_catalog` returns a [curated index](assets/finishes/README.md) in `art.finish.curated`. It contains Poly Haven IDs, suggested resolutions and usage notes. Pass a listed ID, resolution and directory directly to `scene_asset_import` to skip search. The plugin ships no Poly Haven model or texture files.
 
 Imports use the existing project file first, then the DSH host cache, then a verified download. Each project keeps its own copy and works after cache removal. The cache lives in `~/Library/Caches/dsh-threejs/polyhaven/v1` on macOS. Linux uses the same subdirectory under `$XDG_CACHE_HOME` or `~/.cache`, and Windows under `%LOCALAPPDATA%`. Entries are keyed by asset ID and resolution. Above 256 MiB, the oldest downloads are evicted first. Imports still work if the host cannot write the cache.
 
@@ -87,16 +87,25 @@ Imports use the existing project file first, then the DSH host cache, then a ver
 | Walnut tabletop | Load `american_walnut_veneer` with `loadMaterial(path,{surfaceMeters:[1,1]})`. Pass it to `roundTop('table_top',{radius:.52,thickness:.035,material})` for separate face and edge UVs. |
 | Satin floor | For a 0..1 UV span, load `herringbone_parquet` with `surfaceMeters:[width,depth]` and `roughnessRange:[.36,.94]` to retain local variation while reducing glare. |
 | Upholstery and food | Use `loadModel` with `mid_century_lounge_chair` and `floorContacts:true` for four quadrants, or `croissant` and `baseContact:true` for the lowest vertex. Verify stability and footprint separately. |
+| Daylight window | Search with `kind=hdri` or import `meadow` at `2k`. Import `loadWindowView` from `./window-view.js` and call `await loadWindowView(scene,path,{rotation:0,intensity:1})` after lighting in async `buildScene`. Rotation is in radians and intensity is a relative multiplier. |
 
 Both modes include `./details.js`. Use `finishMaterial` with `ceramic`, `brass`, `linen` or `leather`. Use `stonewareCup` for a turned vessel or `tailoredCushion` for a crowned seat with piping. Dimensions are in metres with a bottom centre origin. Set `contact:false` inside an assembly with its own base. Use `taperedLeg('front_left',{foot:[.22,.25],top:[.19,.45,.19],material})` for a splayed leg with a level foot. Register independent objects and supports in the plan.
 
-When imports exist, `scene_check` and `scene_preview` in review mode return `checked.assets`. The `attached` list identifies tagged geometry or textures on visible scene nodes. The `fetchedOnly` list leaves attachment unverified, including for legacy loaders. Files in `notRequested` were never requested during the run. Spare files do not affect pass status. Check actual camera coverage in the render.
+A panorama changes the distant background only and has no near-field parallax. Keep the room lighting and shadows. Remove opaque scenery cards hiding the sky. Older projects receive the missing `window-view.js` on panorama import without replacing existing loaders.
+
+For interior and bedroom scenes, `checked.daylight.review` samples rays towards directional lights tagged `daylight`. It flags disabled shadows and potential leaks through simple opaque panels near the room perimeter. Sampling cannot establish per-pixel lighting correctness. Keep solid walls, frames and opaque curtains casting shadows. Brighten shaded areas with window fill or bounce.
+
+When imports exist, `scene_check` and `scene_preview` in review mode return `checked.assets`. The `attached` list identifies tagged geometry or textures on visible scene nodes and panoramas assigned to the background or environment. The `fetchedOnly` list leaves attachment unverified, including for legacy loaders. Files in `notRequested` were never requested during the run. Spare files do not affect pass status. Check actual camera coverage in the render.
 
 The optional `scene_init` argument `artDirection` saves `style`, `source` (request, answer or assumption), `concept`, `focalPoint`, `composition`, `lighting` and optional `preserve` notes in `art-direction.json`. Keep user requirements in the brief. Checks and previews return the saved direction for review without scoring taste. Initialization preserves existing files.
 
 ## Planning and review
 
+For interior and bedroom requests, the default model-facing catalog shows the brief example first. New projects receive construction guidance in `scene_init.buildContract` alongside the editable plan on disk. Use `includeExample:true` to see the full plan and example code before initialization. If a view is blocked by oversized trim, check for reversed dimensions in the physical review before adjusting the camera.
+
 On new projects the agent can pass a structured `brief` to `scene_init`. It is stored in `scene-brief.json` separately from the implementation. The [interior brief](templates/interior/scene-brief.json) and [bedroom brief](templates/bedroom/scene-brief.json) are defaults for those new starters. Replace sample requirements when changing subjects. Reinitializing preserves existing files. Projects without a brief retain the original checks.
+
+When an agent creates a brief from explicit tool arguments, the plugin remembers it in memory until the agent goes idle. During that activity, `scene_check` and review previews flag changes to requirements in `checked.briefChanges`. The status applies to the current files. Changes to estimates in `assumptions` alone do not trigger a warning.
 
 Pass the original scene description as `request` to `scene_catalog` for local planning hints. Store that same description in `brief.request`, excluding unrelated private context. The checker derives expectations from this field or falls back to `intent`. See `checked.quality.semantic` for explicit and inferred roles, simple counts and exclusions, relative dimensions, gaps and access. Use unique assembly names like `chair_1` or set `group.userData.sceneRole = 'chair'`. A named instanced group counts as one assembly. The English and Chinese vocabulary is limited. Check complex language, unnamed parts and external facts separately.
 

@@ -8,7 +8,8 @@ const thumbnails = 'https://cdn.polyhaven.com'
 const MiB = 1024 * 1024
 const maxDownload = 20 * MiB // Base64 plus metadata must fit one 32 MiB scene file.
 const resolutions = ['1k', '2k']
-const types = {material:1, model:2}
+const types = {hdri:0, material:1, model:2}
+const catalogs = {hdri:'hdris', material:'textures', model:'models'}
 const safeId = /^[a-zA-Z0-9_-]{1,100}$/
 const digest = (algorithm, bytes) => createHash(algorithm).update(bytes).digest('hex')
 const mapNames = {map:'Diffuse', roughnessMap:'Rough', normalMap:'nor_gl'}
@@ -49,7 +50,7 @@ async function download(url, limit, signal, fetcher) {
 function metadata(id, info) {
   const size = info.dimensions
   return {
-    id, name:info.name, kind:info.type === 1 ? 'material' : 'model', source:'https://polyhaven.com/a/'+id,
+    id, name:info.name, kind:Object.keys(types).find(kind=>types[kind]===info.type), source:'https://polyhaven.com/a/'+id,
     license:'CC0-1.0', physicalSizeMeters:Array.isArray(size) && size.length >= 2 &&
       size.every(n=>Number.isFinite(n) && n>0) ? size.map(n=>n/1000) : null
   }
@@ -57,7 +58,9 @@ function metadata(id, info) {
 
 function fileList(kind, files, resolution) {
   const entries = []
-  if (kind === 'material') {
+  if (kind === 'hdri') {
+    entries.push({name:'panorama',format:'hdr',file:files.hdri?.[resolution]?.hdr})
+  } else if (kind === 'material') {
     for (const [name,map] of Object.entries(mapNames)) {
       const formats = files[map]?.[resolution]
       const format = formats?.jpg ? 'jpg' : 'png'
@@ -77,7 +80,7 @@ function fileList(kind, files, resolution) {
 }
 
 function dataUri(format, bytes) {
-  const mime = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',bin:'application/octet-stream'}[format]
+  const mime = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',bin:'application/octet-stream',hdr:'image/vnd.radiance'}[format]
   return 'data:'+mime+';base64,'+bytes.toString('base64')
 }
 
@@ -136,12 +139,12 @@ export function polyHaven(fetcher = fetch, {cacheDir=assetCacheDirectory()}={}) 
   }
   const json = async (path,signal) => JSON.parse(await download(api+path,8*MiB,signal,fetcher))
   async function search({query,kind='material',limit=4}, signal) {
-    if (!Object.hasOwn(types,kind) || !Number.isInteger(limit) || limit<1 || limit>8) throw new Error('Choose material or model, and 1 to 8 results')
+    if (!Object.hasOwn(types,kind) || !Number.isInteger(limit) || limit<1 || limit>8) throw new Error('Choose material, model or hdri, and 1 to 8 results')
     const words = [...new Set(query?.trim().toLowerCase().split(/\s+/).filter(Boolean))]
     if (!words.length) throw new Error('Enter descriptive English search terms')
     let catalog = cache.get(kind)
     if (!catalog || catalog.expires < Date.now()) {
-      const data = await json('/assets?t='+(kind==='model'?'models':'textures'),signal)
+      const data = await json('/assets?t='+catalogs[kind],signal)
       cache.set(kind,catalog={data,expires:Date.now()+600000})
     }
     const ranked = []
@@ -179,7 +182,7 @@ export function polyHaven(fetcher = fetch, {cacheDir=assetCacheDirectory()}={}) 
     const dest = 'public'+path
     function verify(body) {
       const {asset,...content} = JSON.parse(body)
-      if (asset?.id!==id || asset.resolution!==resolution || !['material','model'].includes(asset.kind)) throw new Error('Unexpected existing asset file: '+dest)
+      if (asset?.id!==id || asset.resolution!==resolution || !Object.hasOwn(types,asset.kind)) throw new Error('Unexpected existing asset file: '+dest)
       if (digest('sha256',JSON.stringify(content))!==asset.contentSha256) throw new Error('Local asset checksum mismatch: '+dest)
       return asset
     }
@@ -205,7 +208,7 @@ export function polyHaven(fetcher = fetch, {cacheDir=assetCacheDirectory()}={}) 
       return added ? {path,asset:cached.asset,reused:false} : existing()
     }
     const [info,files] = await Promise.all([json('/info/'+id,signal),json('/files/'+id,signal)])
-    if (![1,2].includes(info.type)) throw new Error('Choose a texture or model from scene_asset_search')
+    if (!Object.values(types).includes(info.type)) throw new Error('Choose a texture, model or HDRI from scene_asset_search')
     const asset = {...metadata(id,info),resolution,sourceRevision:info.files_hash ?? null, files:[]}
     const list = fileList(asset.kind,files,resolution)
     if (!list) throw new Error('No supported '+resolution+' variant within 20 MiB. Choose another search result or resolution.')
@@ -219,7 +222,8 @@ export function polyHaven(fetcher = fetch, {cacheDir=assetCacheDirectory()}={}) 
       if (format==='gltf') main=bytes
       else resources.set(name,dataUri(format,bytes))
     }
-    const content = asset.kind==='material' ? {maps:Object.fromEntries(resources)} : {gltf:embedModel(main,resources)}
+    const content = asset.kind==='hdri' ? {panorama:resources.get('panorama')} :
+      asset.kind==='material' ? {maps:Object.fromEntries(resources)} : {gltf:embedModel(main,resources)}
     signal.throwIfAborted()
     asset.contentSha256 = digest('sha256',JSON.stringify(content))
     const body=JSON.stringify({asset,...content})

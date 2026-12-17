@@ -201,6 +201,24 @@ export function inspectPhysical({plan, state = window.__dshRenderState}) {
     counts[list===issues?'issues':'review']++
     if (list.length<128) list.push(item)
   }
+  // A reversed span can inflate a thin rounded rail to a metre-wide slab.
+  // Constructor dimensions are clues only, since geometry can be reshaped.
+  const reversed=new Map()
+  for (const {node,path,owner,source} of entries) {
+    const {type,parameters}=node.geometry
+    if (type!=='BoxGeometry' && type!=='RoundedBoxGeometry') continue
+    for (const axis of ['width','height','depth']) {
+      const value=parameters?.[axis]
+      if (!Number.isFinite(value) || value>=0) continue
+      const key=JSON.stringify([owner?.id,type,axis])
+      const previous=reversed.get(key)
+      if (previous) { previous.occurrences++; counts.review++; continue }
+      const item={kind:'negative_box_dimension',object:owner?.id ?? null,part:path,source,
+        geometry:type,axis,value,occurrences:1}
+      reversed.set(key,item)
+      record(review,item)
+    }
+  }
   const ordered=[...entries].sort((a,b)=>a.bounds.min.x-b.bounds.min.x)
   let comparisons=0, candidates=0
   const families=new Map(), uncertainExamples=[]

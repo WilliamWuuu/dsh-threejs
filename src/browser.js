@@ -8,7 +8,7 @@ import { inspectBedroom } from './bedroom.js'
 import { inspectPhysical } from './physical.js'
 import { projectRoute } from './project-route.js'
 import { chromium } from 'playwright-core'
-import { captureRenderer, inspectGround, inspectSky } from './spatial.js'
+import { captureRenderer, inspectGround, inspectSky, inspectDaylight } from './spatial.js'
 import { captureViews } from './preview.js'
 import { createMounting } from '../examples/bedroom/mounts.js'
 
@@ -58,10 +58,11 @@ async function check(page, plan, brief, views) {
       delete view.review
     }
   }
-  const pending = quality?.review.length || bedroom?.review.length || placements.unverified.length || placements.anonymous || physical.counts.review ||
+  const daylight=await page.evaluate(inspectDaylight,plan)
+  const pending = daylight?.review.length || quality?.review.length || bedroom?.review.length || placements.unverified.length || placements.anonymous || physical.counts.review ||
     physical.coverage.unresolvedPairs || physical.coverage.incomplete
   const status = issues.length ? 'failed' : pending ? 'unverified' : 'passed'
-  return {status,issues, checked:{placements,physical,...(quality && {quality}),...(bedroom ? {bedroom} : {}),
+  return {status,issues, checked:{placements,physical,...(daylight && {daylight}),...(quality && {quality}),...(bedroom ? {bedroom} : {}),
     objects:plan.objects.length, supports:plan.objects.filter(o=>o.supportedBy).length,
     route:plan.route, ground:spatial.ground
   }}
@@ -75,7 +76,10 @@ async function assetUsage(page,paths,requested) {
       const path=resource?.userData?.polyHavenPath
       if (known.has(path)) found.add(path)
     }
-    window.__dshRenderState.scene.traverseVisible(node=>{
+    const {scene}=window.__dshRenderState
+    record(scene.background)
+    record(scene.environment)
+    scene.traverseVisible(node=>{
       if (!node.isMesh) return
       const materials=Array.isArray(node.material) ? node.material : [node.material]
       for (const material of materials) {
@@ -90,7 +94,7 @@ async function assetUsage(page,paths,requested) {
     attached,
     fetchedOnly:paths.filter(path=>requested.has(path) && !attached.includes(path)),
     notRequested:paths.filter(path=>!requested.has(path) && !attached.includes(path)),
-    scope:'Attached means tagged geometry or maps on visible scene nodes, not camera coverage. Legacy or custom loaders can leave use unverified. Unused files do not fail checks.'
+    scope:'Attached means tagged geometry, maps on visible scene nodes or a scene panorama, not camera coverage. Legacy or custom loaders can leave use unverified. Unused files do not fail checks.'
   }
 }
 

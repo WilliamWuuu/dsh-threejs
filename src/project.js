@@ -28,7 +28,7 @@ export async function starterFiles(mode, sceneType = 'general') {
   const files = new Map()
   const companions = sceneType ? ['materials.js','details.js','landscape.js'] : []
   if (sceneType === 'interior' || sceneType === 'bedroom') companions.push('window-light.js')
-  if (mode === 'assets') companions.push('external-assets.js')
+  if (mode === 'assets') companions.push('external-assets.js','window-view.js')
   for (const name of [...entryFiles, ...companions, ...(mode === 'assets' ? assetFiles : [])]) {
     const base = companions.includes(name) ? shared : runtimeFiles
     let content = sceneType && (name==='scene.js' || name==='scene-plan.json')

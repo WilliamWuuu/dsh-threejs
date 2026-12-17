@@ -8,6 +8,7 @@ rendered example. Review the scale, lighting response and fit before adding an I
 - [Herringbone Parquet](https://polyhaven.com/a/herringbone_parquet)
 - [Mid Century Lounge Chair](https://polyhaven.com/a/mid_century_lounge_chair)
 - [Croissant](https://polyhaven.com/a/croissant)
+- [Meadow](https://polyhaven.com/a/meadow) by Sergej Majboroda, 2k HDR window view
 
 The assets are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 Import by ID using `scene_asset_import`. The first download uses the provider's

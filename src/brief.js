@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 
 // Independent of scene-plan.json: a deleted plan row must still be detectable.
@@ -31,6 +32,27 @@ export function validateBrief(value) {
   const result = schema.safeParse(value)
   if (!result.success) throw Error('scene-brief.json: '+z.prettifyError(result.error).slice(0,1500))
   return result.data
+}
+
+// Assumptions and unverified facts are expected to evolve. Compare requirements
+// by ID so that formatting or reordering the object list does not trigger a warning.
+export function briefChanges(initial,current) {
+  if (!current) return {missing:true}
+  const changes={}
+  const fields=['request','intent','viewCount','routeTo'].filter(k=>!isDeepStrictEqual(initial[k],current[k]))
+  if (fields.length) changes.fields=fields
+  for (const key of ['objects','views']) {
+    const before=new Map(initial[key].map(item=>[item.id,item]))
+    const after=new Map(current[key].map(item=>[item.id,item]))
+    const removed=[],modified=[],added=[]
+    for (const [id,item] of before) {
+      if (!after.has(id)) removed.push(id)
+      else if (!isDeepStrictEqual(item,after.get(id))) modified.push(id)
+    }
+    for (const id of after.keys()) if (!before.has(id)) added.push(id)
+    if (removed.length || modified.length || added.length) changes[key]={removed,modified,added}
+  }
+  if (Object.keys(changes).length) return changes
 }
 
 // Runs inside the inspection browser against actual meshes, not planned sizes.

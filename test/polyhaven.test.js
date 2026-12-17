@@ -256,3 +256,35 @@ test('review distinguishes applied, fetched and unused local assets without pena
   assert.equal(report.checked.placements.measurements.find(m=>m.object==='mug').gapMeters,0)
   assert.deepEqual(report.issues,[])
 })
+
+test('HDR window panoramas search, verify, render offline and leave room lighting untouched',async()=>{
+  const {io,files,responses,provider,file}=fixture()
+  const info={name:'Green Meadow',type:0}
+  const hdr=Buffer.concat([Buffer.from('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 8 +X 16\n'),Buffer.alloc(8*16*4,128)])
+  const entry=file('field.hdr',hdr)
+  responses.set(api+'/assets?t=hdris',{field:info})
+  responses.set(api+'/info/field',info)
+  responses.set(api+'/files/field',{hdri:{'1k':{exr:entry},'2k':{hdr:entry}}})
+  const [hit]=await provider.search({query:'meadow',kind:'hdri'},signal)
+  assert.equal(hit.kind,'hdri')
+  assert.deepEqual(hit.variants,[{resolution:'2k',bytes:hdr.length}])
+  await assert.rejects(provider.importAsset(io,{id:'field'},signal),/No supported/)
+  const request={id:'field',resolution:'2k'}
+  const {path}=await provider.importAsset(io,request,signal)
+  responses.clear()
+  assert.ok((await provider.importAsset(io,request,signal)).reused)
+  const project=await starterFiles('assets','interior')
+  project.set('public'+path,files.get('public'+path))
+  project.set('scene.js',"import {loadWindowView} from './external-assets.js'\n"+project.get('scene.js')
+    .replace('export function buildScene','export async function buildScene')
+    .replace('return {createComposer:contactShadows}',`
+      const before=scene.environment
+      const view=await loadWindowView(scene,'${path}',{rotation:1.1,intensity:.65})
+      if (scene.environment!==before || scene.background!==view || scene.backgroundRotation.y!==1.1 ||
+          !Number.isFinite(scene.backgroundIntensity) || scene.backgroundIntensity<=0 ||
+          view.mapping!==T.EquirectangularReflectionMapping) throw Error('Incorrect window view')
+      return {createComposer:contactShadows}`))
+  const report=await inspect({...projectSnapshot(new Map([...project].map(([p,data])=>[p,Buffer.from(data)]))),preview:false})
+  assert.deepEqual(report.errors,[])
+  assert.deepEqual(report.checked.assets.attached,[path])
+})

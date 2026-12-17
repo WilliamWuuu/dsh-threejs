@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {inspectPhysical} from '../src/physical.js'
 
 function box(parent,name,x,y,z,w,h,d) {
@@ -117,4 +118,25 @@ test('viewer keeps glass shadow overrides, writes content on a note, and renders
   assert.equal(off.fixturesDisabled,2)
   assert.equal(shotFilename(off),off.id+'.fixtures-off.png')
   assert.ok(!on.data.equals(off.data))
+})
+
+test('negative box spans identify the source of inflated trim without penalizing mirrored transforms',()=>{
+  const scene=new T.Scene()
+  const bench=new T.Group()
+  bench.name='bench'
+  scene.add(bench)
+  for (const x of [-2,2]) {
+    const rail=new T.Mesh(new RoundedBoxGeometry(.018,.055,-.95,3,.004))
+    rail.position.x=x
+    bench.add(rail)
+  }
+  box(bench,'body',0,0,0,.4,.5,.6).scale.x=-1
+  const report=inspectPhysical({state:{THREE:T,scene},plan:{objects:[{id:'bench'}]}})
+  const review=report.review.filter(r=>r.kind==='negative_box_dimension')
+  assert.equal(review.length,1)
+  assert.equal(review[0].object,'bench')
+  assert.equal(review[0].axis,'depth')
+  assert.equal(review[0].occurrences,2)
+  assert.equal(review[0].value,-.95)
+  assert.deepEqual(report.issues,[])
 })

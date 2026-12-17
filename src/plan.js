@@ -11,7 +11,8 @@ export function validatePlan(plan) {
     if (!Array.isArray(rows) || rows.length > 256) fail(field + ' must be an array of at most 256 entries')
     const names = new Set()
     for (const row of rows) {
-      if (!id(row?.id) || names.has(row.id)) fail('Invalid or duplicate ' + field + ' ID: ' + row?.id)
+      if (!id(row?.id)) fail('Invalid '+field+' ID: '+row?.id+'. Start with a letter and use up to 64 letters, digits, underscores or hyphens. Update all references and scene names together.')
+      if (names.has(row.id)) fail('Duplicate '+field+' ID: '+row.id)
       names.add(row.id)
     }
     return names
@@ -27,17 +28,29 @@ export function validatePlan(plan) {
   }
   const objects = ids(plan.objects, 'objects')
   const faces = ['top','bottom','front','back','left','right']
+  // Report related bad references together, before launching a browser.
+  const badMounts=[]
+  for (const {id:name,mount:m} of plan.objects) {
+    if (m===undefined) continue
+    let reason
+    if (!id(m?.on)) reason='mount.on '+String(m?.on).slice(0,70)+' must be a valid ID. Start with a letter, then letters, digits, _ or -. Match the mesh name in scene.js'
+    else if (!objects.has(m.on)) reason='missing support '+m.on+'. Declare the named support mesh in objects'
+    else if (m.on===name) reason='cannot mount an object on itself'
+    else if (m.face!==undefined && !faces.includes(m.face)) reason='choose face from '+faces.join(', ')
+    else if (m.from!==undefined && !faces.includes(m.from)) reason='mount.from must be one of '+faces.join(', ')
+    else if (m.at!==undefined && !vector(m.at,2)) reason='at must be [u,v] in metres'
+    else if (m.turn!==undefined && !Number.isFinite(m.turn)) reason='turn must be a number in degrees'
+    if (reason) badMounts.push('invalid mount on '+name+': '+reason)
+  }
+  if (badMounts.length) fail(badMounts.slice(0,6).join(' · ')+(badMounts.length>6?' · '+(badMounts.length-6)+' more invalid mounts':''))
+
   for (const obj of plan.objects) {
     if (obj.placementRole !== undefined && !['foundation','free'].includes(obj.placementRole)) fail('invalid placementRole on '+obj.id)
     if (obj.placementRole && (obj.mount || obj.supportedBy || obj.grounded)) fail('conflicting placement declarations on '+obj.id)
     if (obj.joinedTo !== undefined && (!objects.has(obj.joinedTo) || obj.joinedTo===obj.id ||
         obj.mount || obj.supportedBy || obj.grounded || obj.placementRole)) fail('invalid joint on '+obj.id)
-    if (obj.mount !== undefined) {
-      const m = obj.mount
-      if (!m || !objects.has(m.on) || m.on===obj.id || obj.supportedBy || obj.grounded ||
-          (m.face!==undefined && !faces.includes(m.face)) || (m.from!==undefined && !faces.includes(m.from)) ||
-          (m.at!==undefined && !vector(m.at,2)) || (m.turn!==undefined && !Number.isFinite(m.turn))) fail('invalid mount on '+obj.id)
-    }
+    if (obj.mount && (obj.supportedBy || obj.grounded))
+      fail('invalid mount on '+obj.id+': choose a single placement relation')
     if (obj.supportedBy !== undefined && (!objects.has(obj.supportedBy) || obj.supportedBy === obj.id)) fail('invalid support for ' + obj.id)
     if (obj.solid !== undefined && typeof obj.solid !== 'boolean') fail('solid must be boolean on ' + obj.id)
     if (obj.grounded !== undefined && typeof obj.grounded !== 'boolean') fail('grounded must be boolean on ' + obj.id)

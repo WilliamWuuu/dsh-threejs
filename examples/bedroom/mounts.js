@@ -112,7 +112,9 @@ export function createMounting(T) {
     for (const {id,mount} of plan.objects) {
       if (!mount) continue
       const object = named.get(id), surface = named.get(mount.on)
-      if (!object || !usableMesh(surface)) throw new Error('Invalid mount object or support mesh: '+id+' on '+mount.on)
+      if (!object) throw new Error('Missing mounted object '+id+' in the scene. Set its name and add it before returning from buildScene.')
+      if (!surface) throw new Error('Missing support '+mount.on+' for '+id+'. Name the actual support mesh in scene.js.')
+      if (!usableMesh(surface)) throw new Error('Cannot mount '+id+' on '+mount.on+' ('+surface.type+'). Target a visible, non-instanced mesh with position data and visible material.')
       entries.set(object,{object,surface,mount,scale:object.getWorldScale(new T.Vector3())})
     }
     const order = [], active = new Set(), done = new Set()

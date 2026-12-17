@@ -111,3 +111,5 @@ export async function loadModel(path, {name,heightMeters,floorContacts=false,bas
   }
   return root
 }
+
+export {loadWindowView} from './window-view.js'

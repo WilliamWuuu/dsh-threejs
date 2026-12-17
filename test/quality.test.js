@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { inspect } from '../src/browser.js'
+import { summarizeCheck } from '../src/report.js'
 import { starterFiles, projectSnapshot } from '../src/project.js'
 import { validateBrief } from '../src/brief.js'
 
@@ -152,4 +153,38 @@ test('the daylight finish works without downloaded assets in a different room',a
   },true)
   assert.equal(result.status,'passed',JSON.stringify(result.issues))
   assert.equal(result.shots.filter(s=>s.pass==='beauty').length,3)
+})
+
+test('daylight review locates an opaque wall with shadows disabled while ignoring glazing',async()=>{
+  const result=await run((_plan,_brief,files)=>{
+    files.set('scene.js',files.get('scene.js')
+      .replace('slab(width, sill, thickness, 0, sill/2, back, wall)',`
+        const low=slab(width, sill, thickness, 0, sill/2, back, wall)
+        low.name='sill_wall'
+        low.castShadow=false
+        const pane=slab(opening,lintel-sill,.01,0,(lintel+sill)/2,back,new T.MeshPhysicalMaterial({transmission:1}))
+        pane.castShadow=false
+      `))
+  })
+  assert.equal(result.status,'unverified')
+  const [leak]=result.checked.daylight.review
+  assert.equal(leak.kind,'daylight_wall_leak')
+  assert.equal(leak.object,'sill_wall')
+  assert.equal(result.checked.daylight.review.length,1)
+  assert.ok(leak.rays>0 && leak.sample.length===3)
+  assert.match(result.summary.join(' '),/Restore castShadow/)
+})
+
+test('support hints distinguish a shared offset from several contacts on one prop',()=>{
+  const report={status:'failed',checked:{ground:{},placements:{unverified:[]},physical:{counts:{},review:[],coverage:{}}},
+    issues:['cup','cup'].map(object=>({object,kind:'support_contact',on:'desk',gapMeters:-.06159}))}
+  const hint=()=>summarizeCheck(report).find(line=>line.startsWith('Shared support'))
+  assert.equal(hint(),undefined)
+  report.issues.push({...report.issues[0],object:'book'})
+  assert.match(hint(),/cup, book sit 62 mm below desk/)
+  report.issues[2].on='shelf'
+  assert.equal(hint(),undefined)
+  report.issues[2].on='desk'
+  report.issues[2].gapMeters=null
+  assert.equal(hint(),undefined)
 })

@@ -2,8 +2,10 @@ import pluginManifest from '../package.json' with { type: 'json' }
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { buildDocument } from '../src/document.js'
 import { inspect } from '../src/browser.js'
+import { briefChanges } from '../src/brief.js'
 import { apply } from '../src/plugin.js'
 import { initScene, readScene } from '../src/workspace.js'
 import { validatePlan } from '../src/plan.js'
@@ -422,8 +424,17 @@ test('initialization distinguishes the brief from the plan and preserves strict 
   assert.match(init.parameters.properties.brief.description,/scene-plan.json/)
 })
 
-test('the registered tools distinguish an unchanged starter from an authored draft',async()=>{
-  const io=sceneMemory()
+test('brief comparison distinguishes requirement changes from estimates or object reordering',()=>{
+  const initial={intent:'desk',objects:[{id:'desk',on:'floor'},{id:'book'}],views:[{id:'hero',subjects:['desk']}]}
+  assert.equal(briefChanges(initial,{...initial,assumptions:['oak'],objects:[...initial.objects].reverse()}),undefined)
+  assert.deepEqual(briefChanges(initial,undefined),{missing:true})
+  assert.deepEqual(briefChanges(initial,{intent:'table',objects:[{id:'desk'},{id:'pen'}],views:[]}),{
+    fields:['intent'],objects:{removed:['book'],modified:['desk'],added:['pen']},
+    views:{removed:['hero'],modified:[],added:[]}
+  })
+})
+
+function registeredWorkspace(io) {
   const name=path=>path.slice('room/'.length)
   const fs={
     resolve:p=>p, contains:()=>true, processPath:p=>p,
@@ -431,7 +442,50 @@ test('the registered tools distinguish an unchanged starter from an authored dra
     writeText:async(path,content)=>{await io.create(name(path),content);return {version:'1'}},
     listDir:path=>io.list(name(path)),readBytes:path=>io.read(name(path))
   }
-  const {tools}=registerScenePlugin(undefined,{fs,get(){},emit(){}})
+  return registerScenePlugin(undefined,{fs,get(){},emit(){},workingDirectory:{ensure:async()=>''}}).tools
+}
+
+test('an HDR import equips older projects without overwriting their loaders',async()=>{
+  const io=sceneMemory(), tools=registeredWorkspace(io)
+  await initScene(io,'assets','interior')
+  io.files.delete('window-view.js')
+  io.files.set('external-assets.js',Buffer.from('// existing loader'))
+  const content={panorama:'data:image/vnd.radiance;base64,AA=='}
+  const asset={kind:'hdri',id:'woods',resolution:'2k',
+    contentSha256:createHash('sha256').update(JSON.stringify(content)).digest('hex')}
+  io.files.set('public/assets/polyhaven/woods/2k.json',Buffer.from(JSON.stringify({asset,...content})))
+  const load=()=>tools.get('scene_asset_import').execute({directory:'room',id:'woods',resolution:'2k'},
+    {signal:new AbortController().signal})
+  assert.match((await load()).usage,/window-view.js/)
+  assert.match(String(await io.read('window-view.js')),/export async function loadWindowView/)
+  assert.equal(String(await io.read('external-assets.js')),'// existing loader')
+  io.files.set('window-view.js',Buffer.from('// custom window'))
+  await load()
+  assert.equal(String(await io.read('window-view.js')),'// custom window')
+})
+
+test('only the initializing agent sees brief changes until idle, even after reinitialization',async()=>{
+  const io=sceneMemory(),tools=registeredWorkspace(io)
+  const {promise,resolve}=Promise.withResolvers()
+  const agent={whenIdle:()=>promise},signal=new AbortController().signal
+  const args={directory:'room',mode:'procedural',brief:{intent:'original',objects:[],views:[]}}
+  const init=()=>tools.get('scene_init').execute(args,{agent,signal})
+  await init()
+  args.brief.intent='edited'
+  io.files.set('scene-brief.json',Buffer.from(JSON.stringify(args.brief)))
+  await init()
+  const check=agent=>tools.get('scene_check').execute({directory:'room'},{agent,signal})
+  const result=await check(agent)
+  assert.deepEqual(result.checked.briefChanges,{fields:['intent']})
+  assert.match(result.summary[1],/current files/)
+  assert.equal((await check({})).checked.briefChanges,undefined)
+  resolve()
+  await promise
+  assert.equal((await check(agent)).checked.briefChanges,undefined)
+})
+
+test('the registered tools distinguish an unchanged starter from an authored draft',async()=>{
+  const io=sceneMemory(),tools=registeredWorkspace(io)
   const exec={signal:new AbortController().signal}
   const args={directory:'room',mode:'procedural',sceneType:'general'}
   const init=()=>tools.get('scene_init').execute(args,exec)
@@ -450,7 +504,10 @@ test('realistic rooms offer hand-built details in both modes and curated suggest
   for(const mode of ['procedural','assets']){
     const {art}=await catalog.execute({mode,sceneType:'interior',rendering:'realistic'})
     assert.match(art.finish.tools.join(' '),/stonewareCup/)
-    if(mode==='assets')assert.equal(art.finish.curated.filter(o=>o.provider==='polyhaven' && o.resolution==='1k').length,4)
+    if(mode==='assets'){
+      assert.equal(art.finish.curated.filter(o=>o.provider==='polyhaven' && o.resolution==='1k').length,4)
+      assert.ok(art.finish.curated.some(o=>o.kind==='hdri' && o.resolution==='2k' && o.use.includes('loadWindowView')))
+    }
     else assert.equal(art.finish.curated,undefined)
     assert.equal(art.finish.offline,undefined)
     const io=sceneMemory()
@@ -460,4 +517,50 @@ test('realistic rooms offer hand-built details in both modes and curated suggest
     await initScene(io,mode,'interior')
     assert.equal(String(await io.read('details.js')),'// user edits')
   }
+})
+
+test('a room request shows one brief schema before exposing construction examples',async()=>{
+  const {tools}=registerScenePlugin()
+  const catalog=tools.get('scene_catalog')
+  for (const sceneType of ['interior','bedroom']) {
+    const args={sceneType,mode:'assets',rendering:'realistic',request:'做一个拟真的室内场景'}
+    const result=await catalog.execute(args)
+    const message=JSON.parse(catalog.output.render(args,result)[0].text)
+    assert.equal(message.examplePlan,undefined)
+    assert.deepEqual(message.exampleBrief,result.exampleBrief)
+    assert.deepEqual(message.analysis,result.analysis)
+    assert.deepEqual(message.art.finish.curated,result.art.finish.curated)
+    assert.ok(!message.contract.join(' ').includes('placementRole'))
+    assert.ok(result.examplePlan.views.length)
+    for (const change of [{includeExample:true},{query:'wood'},{request:""}]) {
+      const full={...args,...change}
+      const response=await catalog.execute(full)
+      assert.deepEqual(JSON.parse(catalog.output.render(full,response)[0].text).examplePlan,result.examplePlan)
+    }
+  }
+})
+
+test('plan diagnostics identify multiple bad mount targets in one attempt',()=>{
+  const objects=[{id:'left_art',mount:{on:'wall.left'}},{id:'right_art',mount:{on:'wall_right'}}]
+  assert.throws(()=>validatePlan({...plan,objects}),/left_art.*wall\.left.*right_art.*wall_right/)
+  for (const mount of [null,{}, {on:'base',face:'x'}, {on:'base',from:'y'}, {on:'base',at:[0]}, {on:'base',turn:'90'}]) {
+    assert.throws(()=>validatePlan({...plan,objects:[{id:'base'},{id:'item',mount}]}),/invalid mount on item/)
+  }
+})
+
+test('startup errors identify the authored module and distinguish an invalid support group',async()=>{
+  const io=sceneMemory()
+  await initScene(io,'procedural','interior')
+  const run=async source=>{
+    io.files.set('scene.js',Buffer.from(source))
+    const report=await inspect({...await readScene(io),preview:false,config:{executablePath:process.env.CHROME_PATH}})
+    assert.equal(report.status,'failed')
+    return report.errors.join('\n')
+  }
+  const source=(await io.read('scene.js')).toString()
+  const error=await run('export function buildScene(){\n  const item={}\n  item.position.set(0,0,0)\n}')
+  assert.match(error,/scene\.js:3:\d+/)
+  assert.doesNotMatch(error,/https:|data:|__three/)
+  const bad=await run(source.replace("floor.name = 'floor'", "const g=new T.Group(); g.name='floor'; scene.add(g)"))
+  assert.match(bad,/table on floor \(Group\)/)
 })

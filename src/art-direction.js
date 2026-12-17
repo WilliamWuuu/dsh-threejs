@@ -45,7 +45,7 @@ function realisticRoom(sceneType,rendering) {
   return rendering==='realistic' && (sceneType==='interior' || sceneType==='bedroom')
 }
 
-const finishReview='Compare the actual shot to the finish reference. At thumbnail size check that light leads to the focal silhouette. At full size check one important joint, one contact shadow and whether adjacent surfaces respond differently to light. Use crops of the same frame for locked views. Identify and repair the most visible mismatch first.'
+const finishReview='Compare the actual shot to the finish reference. At thumbnail size check that light leads to the focal silhouette. At full size check one important joint, one contact shadow and whether adjacent surfaces respond differently to light. Use crops of the same frame for locked views. Check window scenery at full size. Trace direct sun patches back through the actual opening and look for leaks behind curtains or below the sill. Identify and repair the most visible mismatch first.'
 
 export function styleGuide(style,rendering,sceneType) {
   const guide=referenceGuide(style)
@@ -57,7 +57,7 @@ export function styleGuide(style,rendering,sceneType) {
     tools:[
       'From ./details.js in new projects: finishMaterial("ceramic"|"brass"|"leather"|"linen",{color,repeat:[u,v]}), stonewareCup(name,{material,drink}), tailoredCushion(name,{width,depth,height,material}), roundTop(name,{radius,thickness,material}). Dimensions in metres. Place by bottom centre. For angled legs use taperedLeg(name,{foot:[x,z],top:[x,y,z],material}) with distinct names on a common base. Set contact:false for cups or pads inside another mounted assembly. Cup drink is a colour or null. Top uses metre UVs with grain along V. Use only relevant parts and register separate props in the plan.',
       'For soft furnishings look for a soft crown and a seam turning the corner. For cabinetry align grain and leave a recessed reveal. For vessels show wall thickness and a foot. For curtains vary fold depth and show the hem. Choose details visible in the actual shot.',
-      'For sun through a real window, replace the starter windowLight and composer return with return daylitInterior(scene,{center,width,height,inward,focus}) from ./window-light.js. Use world-space Vector3s, opening dimensions in metres and a floor focus inside. Adjust reach to cover the room. Skip this preset for other lighting.',
+      'For sun through a real window, replace the starter windowLight and composer return with return daylitInterior(scene,{center,width,height,inward,focus}) from ./window-light.js. Use world-space Vector3s, opening dimensions in metres and a floor focus inside. Adjust reach to cover the room. Skip this preset for other lighting. Keep castShadow on opaque wall sections, frames and opaque curtains. Keep clear glass non-casting. If too dark, use bounce or adjust sun direction through the opening. Leave the built-in sky visible unless you have an appropriate panorama. Avoid painted scenery cards and oversized bokeh.',
       'For individual wooden panels with repeating grain, use boardGrain(mesh.geometry,{along:"v",offset:[u,v]}) from ./materials.js on unique geometry in metres. Set along to the texture grain axis, u for oakFinish(1,1,{planks:false}). Use surfaceMeters:[1,1] with imported materials. Vary offsets deterministically.'
     ],
     review:finishReview

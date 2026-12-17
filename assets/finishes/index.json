@@ -26,5 +26,12 @@
     "use": "Pastry. Start with heightMeters:0.065, baseContact:true. Mount on a plate and check the footprint.",
     "provider": "polyhaven",
     "resolution": "1k"
+  },
+  {
+    "id": "meadow",
+    "kind": "hdri",
+    "use": "Distant leafy daylight view only when appropriate. In async buildScene call await loadWindowView(scene,path) from ./window-view.js. Remove opaque scenery planes. Keep window frames and indoor lighting.",
+    "provider": "polyhaven",
+    "resolution": "2k"
   }
 ]

@@ -167,3 +167,53 @@ export function inspectSky(viewId) {
   }
   return null
 }
+
+// Look for sunlight passing through a solid wall around an opening. This
+// samples the room perimeter in plan coordinates, not the finished pixels.
+// Limit the test to broad, upright panels near the four outer walls.
+export function inspectDaylight({room,sceneType}, state=window.__dshRenderState) {
+  if (sceneType!=='interior' && sceneType!=='bedroom') return null
+  const {THREE:T,scene,renderer}=state
+  const [w,h,d]=room
+  const lights=[],panels=[]
+  scene.updateMatrixWorld(true)
+  scene.traverseVisible(node=>{
+    if (node.isDirectionalLight && node.userData.lightRole==='daylight' && node.intensity>0) lights.push(node)
+    if (!node.isMesh || node.isInstancedMesh || node.isSkinnedMesh || node.userData.sky) return
+    const materials=[node.material].flat()
+    if (!materials.every(m=>m?.visible && !m.transparent && !m.transmission && !m.alphaTest &&
+        !m.alphaMap && m.opacity===1 && !m.isMeshBasicMaterial)) return
+    const shape=node.geometry
+    if (shape.attributes.position?.count>2048) return
+    if (!shape.boundingBox) shape.computeBoundingBox()
+    const box=shape.boundingBox.clone().applyMatrix4(node.matrixWorld)
+    const size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3())
+    if (size.y<.35 || box.min.y>=h || box.max.y<=0) return
+    if ((size.x>=.35 && size.z<.45 && Math.abs(Math.abs(center.z)-d/2)<.25) ||
+        (size.z>=.35 && size.x<.45 && Math.abs(Math.abs(center.x)-w/2)<.25)) panels.push(node)
+  })
+  if (!lights.length) return null
+  const review=[]
+  for (const sun of lights.slice(0,4)) {
+    const dir=sun.getWorldPosition(new T.Vector3()).sub(sun.target.getWorldPosition(new T.Vector3())).normalize()
+    if (dir.y<=0) continue
+    if (!renderer.shadowMap.enabled || !sun.castShadow) {
+      review.push({kind:'daylight_shadows_disabled',light:sun.name||'daylight'})
+      continue
+    }
+    if (!panels.some(panel=>!panel.castShadow)) continue
+    const ray=new T.Raycaster(new T.Vector3(),dir)
+    const gaps=new Map()
+    for (let x=0;x<12;x++) for (let z=0;z<12;z++) {
+      ray.ray.origin.set(w*((x+.5)/12-.5),.01,d*((z+.5)/12-.5))
+      const hits=ray.intersectObjects(panels,false)
+      if (!hits.length || hits.some(hit=>hit.object.castShadow)) continue
+      const panel=hits[0].object
+      if (!gaps.has(panel)) gaps.set(panel,{kind:'daylight_wall_leak',object:panel.name||panel.parent?.name||'unnamed panel',
+        sample: hits[0].point.toArray().map(v=>Math.round(v*100)/100),rays:0})
+      gaps.get(panel).rays++
+    }
+    review.push(...[...gaps.values()].sort((a,b)=>b.rays-a.rays).slice(0,6))
+  }
+  return {review}
+}
