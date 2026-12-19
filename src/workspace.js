@@ -51,6 +51,17 @@ export async function sceneDirectory(ctx, exec, directory) {
         if (e.code === 'FS_NOT_OBSERVED' && await ctx.fs.stat(dest,signal)) return false
         throw e
       }
+    },
+    async write(file,content) {
+      const dest = await target(file)
+      const policy = ctx.get('sandboxPolicy')?.resolve(exec.agent ? {session:exec.agent.session} : {})
+      if (ctx.fs.sandboxMode !== undefined && !policy) throw new ToolArgsError(['Scene write requires the session filesystem policy'])
+      const existing = await ctx.fs.stat(dest,signal)
+      const precondition = existing?.version !== undefined ? {kind:'ifVersion', version:existing.version} :
+        existing ? undefined : {kind:'createIfAbsent'}
+      const outcome = await ctx.fs.writeText(dest,content,precondition,signal,policy)
+      ctx.emit('fs/observed',dest,{kind:'present',version:outcome.version},exec)
+      return outcome
     }
   }
 }

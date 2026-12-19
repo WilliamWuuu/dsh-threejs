@@ -7,7 +7,7 @@ export function inspectPhysical({plan, state = window.__dshRenderState}) {
   const objects = new Map(plan.objects.map(row=>[row.id,row]))
   const entries = [], issues = [], review = [], lights = [], shadowReview = []
   const shapes = new WeakMap(), doubleSide = new T.MeshBasicMaterial({side:T.DoubleSide})
-  const coverage = {meshes:0, testedPairs:0, rigidInternalPairs:0, openOrUnsupported:0, unresolvedPairs:0, incomplete:false}
+  const coverage = {meshes:0, testedPairs:0, rigidInternalPairs:0, openOrUnsupported:0, unresolvedPairs:0, exemptedOpenDecor:0, incomplete:false}
   const joins = new Map()
   for (const row of plan.objects) if (row.joinedTo) joins.set(row.id,{target:row.joinedTo,near:false,verified:false})
   const rigidParts=new Map()
@@ -55,7 +55,23 @@ export function inspectPhysical({plan, state = window.__dshRenderState}) {
     return result
   }
 
-  function collect(node,path,owner,rigid) {
+  function isDecorEntry(node, row, bounds, geometryShape, inDecor) {
+    if (inDecor) return true
+    if (node.isSkinnedMesh || node.morphTargetInfluences?.length) return false
+    if (!node.parent || node.parent === scene) return false
+    let hasNamedAssembly = false
+    for (let p = node.parent; p && p !== scene; p = p.parent) {
+      if (p.name) { hasNamedAssembly = true; break }
+    }
+    if (!hasNamedAssembly) return false
+    if (row && (row.solid || row.mount || row.grounded || row.supportedBy || row.joinedTo)) return false
+    if (node.userData?.softFurnishing === true || node.userData?.decor === true) return true
+    const size = bounds.getSize(new T.Vector3())
+    const maxSpan = Math.max(size.x, size.y, size.z)
+    return !geometryShape.closed && maxSpan <= 0.45
+  }
+
+  function collect(node,path,owner,rigid,inDecor=false) {
     if (!node.visible) return
     if (node.isMesh && node.castShadow && (node.userData.sky ||
         (node.material?.transparent && node.material.opacity<0.25 && node.geometry?.type==='PlaneGeometry'))) {
@@ -63,6 +79,10 @@ export function inspectPhysical({plan, state = window.__dshRenderState}) {
     }
     if (node.userData.sky) return
     const row=objects.get(node.name)
+    const hasPhysicalDecl=!!(row && (row.solid || row.mount || row.grounded || row.supportedBy || row.joinedTo))
+    const explicitDecor=node.userData?.role==='decor' || node.userData?.softFurnishing===true ||
+      node.userData?.decor===true || row?.role==='decor'
+    const nodeInDecor=explicitDecor || (inDecor && !hasPhysicalDecl)
     // A named surface alone (e.g. a table top used by a lamp) belongs to its parent.
     if (row && (!owner || jointTargets.has(row.id) || row.solid || row.mount || row.grounded || row.supportedBy || row.placementRole || row.joinedTo)) {
       owner=row
@@ -80,17 +100,20 @@ export function inspectPhysical({plan, state = window.__dshRenderState}) {
         const geometryShape=!dynamic && materials.every(m=>m.visible && m.opacity>0 && !m.displacementMap) ? shape(geometry) : {}
         const proxy=new T.Mesh(geometry,doubleSide)
         proxy.matrixWorld.copy(node.matrixWorld)
-        const entry={node,owner,rigid,path:node.name || path,bounds,proxy,shape:geometryShape,
+        const size=bounds.getSize(new T.Vector3())
+        const maxSpan=Math.max(size.x,size.y,size.z)
+        const decor=isDecorEntry(node,row,bounds,geometryShape,nodeInDecor)
+        const entry={node,owner,rigid,decor,maxSpan,path:node.name || path,bounds,proxy,shape:geometryShape,
           source:sites?.get(node) ?? null, normalMatrix:new T.Matrix3().getNormalMatrix(node.matrixWorld), triangleCount:(geometry.index?.count ?? geometry.attributes.position.count)/3}
         if (rigid) rigidParts.set(rigid,(rigidParts.get(rigid) ?? 0)+1)
         entries.push(entry)
         coverage.meshes++
-        if (!geometryShape.closed) coverage.openOrUnsupported++
+        if (!geometryShape.closed && !decor) coverage.openOrUnsupported++
       }
     }
-    node.children.forEach((child,i)=>collect(child,child.name || path+'/'+(child.geometry?.type ?? child.type)+'['+i+']',owner,rigid))
+    node.children.forEach((child,i)=>collect(child,child.name || path+'/'+(child.geometry?.type ?? child.type)+'['+i+']',owner,rigid,nodeInDecor))
   }
-  collect(scene,'scene',null,null)
+  collect(scene,'scene',null,null,false)
 
   function gap(a,b) {
     const dx=Math.max(0,a.min.x-b.max.x,b.min.x-a.max.x)
@@ -224,6 +247,9 @@ export function inspectPhysical({plan, state = window.__dshRenderState}) {
   const families=new Map(), uncertainExamples=[]
   function reportOverlap(a,b,depth,boxes) {
     const independent=a.owner && b.owner && a.owner!==b.owner
+    if (a.decor || b.decor) {
+      if (!independent || a.owner.solid!==true || b.owner.solid!==true) return
+    }
     const list=independent ? issues : review
     // Repeated records or fasteners need one actionable example per pair of
     // construction sites, while counts still include every witnessed pair.
@@ -245,6 +271,21 @@ export function inspectPhysical({plan, state = window.__dshRenderState}) {
     coverage.unresolvedPairs++
     if (uncertainExamples.length<8) uncertainExamples.push([a.path,b.path])
   }
+  function isSmallOpenOrSoft(e) {
+    return !e.node.isSkinnedMesh && !e.node.morphTargetInfluences?.length &&
+      e.node.parent && e.node.parent!==scene &&
+      (e.node.userData?.softFurnishing===true || (!e.shape.closed && e.maxSpan<=0.45))
+  }
+  function isParentOrSupportPair(a,b) {
+    const isAncestor=(p,c)=>{ for (let n=c.node.parent; n; n=n.parent) if (n===p.node) return true; return false }
+    if (isAncestor(a,b) || isAncestor(b,a)) return true
+    if (a.owner && b.owner && a.owner===b.owner) return true
+    const aSupp=a.owner?.mount?.on ?? a.owner?.supportedBy
+    const bSupp=b.owner?.mount?.on ?? b.owner?.supportedBy
+    if (aSupp && (b.owner?.id===aSupp || b.node.name===aSupp)) return true
+    if (bSupp && (a.owner?.id===bSupp || a.node.name===bSupp)) return true
+    return false
+  }
   outer: for (let i=0;i<ordered.length;i++) {
     const a=ordered[i]
     for (let j=i+1;j<ordered.length;j++) {
@@ -263,7 +304,11 @@ export function inspectPhysical({plan, state = window.__dshRenderState}) {
       if (!joint && !volumeCandidate && !checkStructure(a) && !checkStructure(b)) continue
       if (!a.shape.closed || !b.shape.closed) {
         if (joint) joint.near=true
-        if (volumeCandidate) uncertain(a,b)
+        if (volumeCandidate) {
+          const smallParentExempt=(isSmallOpenOrSoft(a) || isSmallOpenOrSoft(b)) && isParentOrSupportPair(a,b)
+          if (a.decor || b.decor || smallParentExempt) coverage.exemptedOpenDecor++
+          else uncertain(a,b)
+        }
         continue
       }
       coverage.testedPairs++
@@ -277,7 +322,7 @@ export function inspectPhysical({plan, state = window.__dshRenderState}) {
       } else if (joint && (!boxes || depth>=-tolerance-1e-7)) joint.near=true
       if (joint || !volumeCandidate) continue
       if (depth>tolerance) reportOverlap(a,b,depth,boxes)
-      else if (!boxes) uncertain(a,b)
+      else if (!boxes && !a.decor && !b.decor) uncertain(a,b)
     }
   }
   // An isolated chain of joined parts can float together. Follow declared
@@ -308,7 +353,7 @@ export function inspectPhysical({plan, state = window.__dshRenderState}) {
   const unconfirmed=new Set()
   const islands=new Map()
   if (!coverage.incomplete) for (const e of entries) {
-    if (!checkStructure(e)) continue
+    if (!checkStructure(e) || e.decor) continue
     if (supported.has(root(e))) {
       const key=root(e,confirmed)
       if (!confirmedSupported.has(key) && !unconfirmed.has(key)) {

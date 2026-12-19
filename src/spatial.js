@@ -171,10 +171,11 @@ export function inspectSky(viewId) {
 // Look for sunlight passing through a solid wall around an opening. This
 // samples the room perimeter in plan coordinates, not the finished pixels.
 // Limit the test to broad, upright panels near the four outer walls.
-export function inspectDaylight({room,sceneType}, state=window.__dshRenderState) {
+export function inspectDaylight({room,sceneType,cutaway}, state=window.__dshRenderState) {
   if (sceneType!=='interior' && sceneType!=='bedroom') return null
   const {THREE:T,scene,renderer}=state
   const [w,h,d]=room
+  const isCutaway=cutaway===true || (!!cutaway && typeof cutaway==='object' && cutaway.enabled!==false)
   const lights=[],panels=[]
   scene.updateMatrixWorld(true)
   scene.traverseVisible(node=>{
@@ -194,13 +195,53 @@ export function inspectDaylight({room,sceneType}, state=window.__dshRenderState)
   })
   if (!lights.length) return null
   const review=[]
+  const projView=new T.Matrix4()
+  const samplePoint=new T.Vector3()
   for (const sun of lights.slice(0,4)) {
-    const dir=sun.getWorldPosition(new T.Vector3()).sub(sun.target.getWorldPosition(new T.Vector3())).normalize()
-    if (dir.y<=0) continue
+    sun.updateMatrixWorld(true)
+    sun.target.updateMatrixWorld(true)
+    const sunPos=sun.getWorldPosition(new T.Vector3())
+    const targetPos=sun.target.getWorldPosition(new T.Vector3())
+    const dir=sunPos.clone().sub(targetPos).normalize()
+    const lightName=sun.name || 'daylight'
     if (!renderer.shadowMap.enabled || !sun.castShadow) {
-      review.push({kind:'daylight_shadows_disabled',light:sun.name||'daylight'})
+      review.push({kind:'daylight_shadows_disabled',light:lightName})
       continue
     }
+    if (!isCutaway &&
+        Math.abs(sunPos.x)<w/2-0.05 && sunPos.y>0 && sunPos.y<h-0.05 && Math.abs(sunPos.z)<d/2-0.05) {
+      review.push({kind:'daylight_sun_inside_room',light:lightName,
+        position:sunPos.toArray().map(v=>Math.round(v*1000)/1000)})
+    }
+    if (sun.shadow?.camera) {
+      sun.shadow.camera.updateProjectionMatrix()
+      sun.shadow.updateMatrices?.(sun)
+      sun.shadow.camera.updateMatrixWorld(true)
+      projView.multiplyMatrices(sun.shadow.camera.projectionMatrix, sun.shadow.camera.matrixWorldInverse)
+      let inside=0, total=0
+      for (let ix=0; ix<9; ix++) for (let iz=0; iz<9; iz++) {
+        samplePoint.set(w*(ix/8-0.5), 0, d*(iz/8-0.5)).applyMatrix4(projView)
+        total++
+        if (Math.abs(samplePoint.x)<=1 && Math.abs(samplePoint.y)<=1 && Math.abs(samplePoint.z)<=1) inside++
+      }
+      const coverage=Math.round((inside/total)*1000)/1000
+      if (coverage<0.85) {
+        let maxXY=0, maxDepth=0
+        for (const cx of [-w/2, w/2]) for (const cy of [0, h]) for (const cz of [-d/2, d/2]) {
+          samplePoint.set(cx, cy, cz).applyMatrix4(sun.shadow.camera.matrixWorldInverse)
+          maxXY=Math.max(maxXY, Math.abs(samplePoint.x), Math.abs(samplePoint.y))
+          maxDepth=Math.max(maxDepth, -samplePoint.z)
+        }
+        review.push({
+          kind:'daylight_shadow_frustum_clipped',
+          light:lightName,
+          coverage,
+          suggestedReach:Math.ceil((maxXY+0.25)*10)/10,
+          suggestedFar:Math.ceil(Math.max(18, maxDepth+0.5)*10)/10
+        })
+      }
+    }
+    if (dir.y<=0) continue
     if (!panels.some(panel=>!panel.castShadow)) continue
     const ray=new T.Raycaster(new T.Vector3(),dir)
     const gaps=new Map()

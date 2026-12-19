@@ -214,12 +214,19 @@ export function createMounting(T) {
     // belong to their assembly unless the plan gives them a separate relation.
     let anonymous = 0
     const anonymousExamples = []
-    function visit(node,insideAssembly) {
+    function visit(node,insideAssembly,inDecor=false) {
       if (!node.visible || node.isLight || node.isCamera || node.userData.sky) return
+      const row = objects.get(node.name)
+      const hasPhysicalDecl = !!(row && (row.solid || row.mount || row.supportedBy || row.grounded || row.joinedTo))
+      const explicitDecor = node.userData?.role === 'decor' || node.userData?.softFurnishing === true ||
+        node.userData?.decor === true || row?.role === 'decor'
+      const isDecor = explicitDecor || (inDecor && !hasPhysicalDecl)
       const hasGeometry = node.isMesh || node.isGroup
       const isUnit = hasGeometry && (!insideAssembly || objects.has(node.name))
       if (isUnit && (!insideAssembly || !targets.has(node.name)) && !reviewed.has(node)) {
-        if (node.name) unverified.push({object:node.name,reason:'no_relation'})
+        if (isDecor) {
+          if (exempt.length<64) exempt.push({object:node.name || node.geometry?.type || node.type,role:'decor'})
+        } else if (node.name) unverified.push({object:node.name,reason:'no_relation'})
         else {
           anonymous++
           if (anonymousExamples.length<8) anonymousExamples.push({
@@ -227,9 +234,9 @@ export function createMounting(T) {
           })
         }
       }
-      for (const child of node.children) visit(child,insideAssembly || isUnit)
+      for (const child of node.children) visit(child,insideAssembly || isUnit,isDecor)
     }
-    for (const child of scene.children) visit(child,false)
+    for (const child of scene.children) visit(child,false,false)
     return {issues,measurements,unverified,anonymous,anonymousExamples,exempt}
   }
   return {bind,inspect,contacts,measure,independentObjects}

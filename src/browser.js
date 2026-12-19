@@ -1,6 +1,7 @@
 import { aliases } from './knowledge.js'
 import { inspectSemantics } from './semantics.js'
 import { inspectBrief, validateBrief } from './brief.js'
+import { reviewDirection } from './art-direction.js'
 import { measureView } from './visual.js'
 import manifest from '../package.json' with { type: 'json' }
 import { summarizeCheck } from './report.js'
@@ -12,6 +13,33 @@ import { captureRenderer, inspectGround, inspectSky, inspectDaylight } from './s
 import { captureViews } from './preview.js'
 import { createMounting } from '../examples/bedroom/mounts.js'
 
+const aestheticPenalties = { warning: 10, suggestion: 5, info: 2 }
+function normalizeStagingNote(item, defaults = {}) {
+  const severity = ['info', 'suggestion', 'warning'].includes(item?.severity) ? item.severity : (defaults.severity ?? 'suggestion')
+  const category = ['staging', 'composition', 'lighting', 'framing', 'palette'].includes(item?.category) ? item.category : (defaults.category ?? 'staging')
+  return {
+    kind: item?.kind ?? defaults.kind ?? 'staging_note',
+    severity,
+    category,
+    ...(item?.view ? { view: item.view } : defaults.view ? { view: defaults.view } : {}),
+    ...(item?.object ? { object: item.object } : {}),
+    message: item?.message ?? String(item?.kind ?? 'Staging review note'),
+    ...(item?.metric !== undefined ? { metric: item.metric } : {})
+  }
+}
+
+function scoreStagingReview(stagingReview) {
+  let deduction = 0
+  const categories = {}
+  for (const item of stagingReview) {
+    deduction += aestheticPenalties[item.severity] ?? 5
+    const cat = item.category || 'staging'
+    categories[cat] = (categories[cat] ?? 0) + 1
+  }
+  const score = Math.max(0, Math.min(100, Math.round((100 - deduction) * 10) / 10))
+  return { score, stagingReviewCount: stagingReview.length, categories }
+}
+
 // Rounding near-zero coordinates or contact gaps can produce -0. DSH refuses
 // the entire tool response if a number changes during a JSON round trip.
 // Canonicalize only signed zero in the completed report, never the render buffers.
@@ -22,7 +50,7 @@ function normalizeZeros(report) {
   }
 }
 
-async function check(page, plan, brief, views) {
+async function check(page, plan, brief, views, files) {
   const issues = await page.evaluate(hasRoute => [...studio.geometryIssues(), ...(hasRoute ? studio.walkRoute() : [])],plan.route.length > 0)
   const three = await page.evaluateHandle(()=>window.__dshRenderState.THREE)
   const inspector = await page.evaluateHandle(createMounting,three)
@@ -44,28 +72,66 @@ async function check(page, plan, brief, views) {
     (plan.sceneType === 'interior' && (plan.objects.some(o=>o.id==='bed') || /bedroom|卧室/i.test(plan.title ?? '')))
   const bedroom = isBedroom ? await page.evaluate(inspectBedroom,plan) : null
   if (bedroom) issues.push(...bedroom.issues)
+  const stagingReview = []
+  const briefViewIds = new Set((brief?.views ?? []).map(r=>r.id))
   const quality=brief ? await page.evaluate(inspectBrief,{brief,plan,aliases,measurements:placements.measurements}) : null
   if (quality) {
     issues.push(...quality.issues)
     delete quality.issues
     quality.semantic=inspectSemantics(brief,plan,quality.inventory,quality.review)
     delete quality.inventory
-    quality.views=views
-    for (const view of views) {
+    for (const note of quality.semantic?.staging?.notes ?? []) stagingReview.push(normalizeStagingNote(note,{category:'staging'}))
+    const briefViews=views.filter(v=>briefViewIds.has(v.view))
+    quality.views=briefViews
+    for (const view of briefViews) {
       issues.push(...view.issues)
       quality.review.push(...view.review)
       delete view.issues
       delete view.review
     }
   }
+  for (const view of views) {
+    if (Array.isArray(view.stagingReview)) {
+      for (const note of view.stagingReview) stagingReview.push(normalizeStagingNote(note,{category:'framing',view:view.view}))
+    }
+    if (!briefViewIds.has(view.view)) {
+      delete view.issues
+      delete view.review
+    }
+  }
   const daylight=await page.evaluate(inspectDaylight,plan)
+  if (daylight) {
+    for (const note of daylight.stagingReview ?? daylight.notes ?? []) stagingReview.push(normalizeStagingNote(note,{category:'lighting'}))
+    if ((plan.sceneType==='interior' || plan.sceneType==='bedroom') && !physical.lighting.lights.some(l=>l.role==='fill')) {
+      stagingReview.push(normalizeStagingNote({
+        kind:'missing_bounce_fill',
+        severity:'suggestion',
+        category:'lighting',
+        message:'Interior daylight scene has no fill/bounce light (userData.lightRole = "fill").'
+      }))
+    }
+  }
+  const dirReview = files ? reviewDirection(files,plan.sceneType) : undefined
+  if (dirReview?.warning) {
+    stagingReview.push(normalizeStagingNote({
+      kind:'art_direction_invalid',
+      severity:'info',
+      category:'palette',
+      message:dirReview.warning
+    }))
+  }
+  for (const note of dirReview?.stagingReview ?? dirReview?.notes ?? []) stagingReview.push(normalizeStagingNote(note,{category:'palette'}))
+  const aesthetic = scoreStagingReview(stagingReview)
   const pending = daylight?.review.length || quality?.review.length || bedroom?.review.length || placements.unverified.length || placements.anonymous || physical.counts.review ||
     physical.coverage.unresolvedPairs || physical.coverage.incomplete
-  const status = issues.length ? 'failed' : pending ? 'unverified' : 'passed'
-  return {status,issues, checked:{placements,physical,...(daylight && {daylight}),...(quality && {quality}),...(bedroom ? {bedroom} : {}),
-    objects:plan.objects.length, supports:plan.objects.filter(o=>o.supportedBy).length,
-    route:plan.route, ground:spatial.ground
-  }}
+  const physicalStatus = issues.length ? 'failed' : pending ? 'unverified' : 'passed'
+  const status = physicalStatus
+  return {status, physicalStatus, aestheticScore:aesthetic.score, stagingReview, issues,
+    checked:{placements,physical,aesthetic,...(daylight && {daylight}),...(quality && {quality}),
+      ...(!quality && views.length ? {views} : {}),...(bedroom ? {bedroom} : {}),
+      objects:plan.objects.length, supports:plan.objects.filter(o=>o.supportedBy).length,
+      route:plan.route, ground:spatial.ground
+    }}
 }
 // Diagnostics only. Fetching a bundle is weaker evidence than finding its
 // geometry or texture in the scene. Neither proves visibility from a camera.
@@ -104,7 +170,11 @@ export async function inspect({html, files, plan, preview, previewPass='beauty',
   const checking=!preview || previewPass==='review'
   const body=checking && files?.get('scene-brief.json')
   const brief=body ? validateBrief(JSON.parse(body.toString())) : undefined
-  const audit={rules:brief?.views ?? [],views:[]}
+  let artDirection
+  if (checking && files?.get('art-direction.json')) {
+    try { artDirection=JSON.parse(files.get('art-direction.json').toString('utf8')) } catch {}
+  }
+  const audit={rules:brief?.views ?? [],views:[],artDirection}
   const timeout = config.timeoutMs ?? 45000
   const deadline = AbortSignal.timeout(timeout)
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline
@@ -153,15 +223,22 @@ export async function inspect({html, files, plan, preview, previewPass='beauty',
       if (preview) shots = await captureViews(page,plan,previewPass,timeout,audit)
       if (checking) {
         if (await page.evaluate(()=>!!window.__dshRenderState)) {
-          if (!preview) for (const rule of audit.rules) {
-            if (plan.views.some(v=>v.id===rule.id)) audit.views.push(await page.evaluate(measureView,{id:rule.id,rule}))
+          if (!preview) for (const {id} of plan.views) {
+            const briefRule=audit.rules.find(r=>r.id===id)
+            const measured=await page.evaluate(measureView,{id,rule:briefRule ?? {id,subjects:[]},artDirection:audit.artDirection})
+            if (measured) audit.views.push(measured)
           }
-          checks = await check(page,plan,brief,audit.views)
+          checks = await check(page,plan,brief,audit.views,files)
           if (paths.length) checks.checked.assets=await assetUsage(page,paths,requested)
         } else record('Cannot inspect geometry: the viewer did not expose a rendered Three.js scene.')
       }
     }
-    if (checking && errors.length) checks.status='failed'
+    if (checking && errors.length) {
+      checks.status='failed'
+      checks.physicalStatus='failed'
+      checks.stagingReview ??= []
+      checks.aestheticScore ??= 0
+    }
     const environment = {pluginVersion:manifest.version, browserVersion:browser.version(),quality}
     normalizeZeros(checks)
     const summary = !checking ? {} : {summary:summarizeCheck(checks,errors)}

@@ -2,12 +2,14 @@ import pluginManifest from '../package.json' with { type: 'json' }
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { buildDocument } from '../src/document.js'
 import { inspect } from '../src/browser.js'
 import { briefChanges } from '../src/brief.js'
 import { apply } from '../src/plugin.js'
-import { initScene, readScene } from '../src/workspace.js'
+import { initScene, readScene, sceneDirectory } from '../src/workspace.js'
+import { validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
 import { validatePlan } from '../src/plan.js'
 import { shotFilename } from '../src/preview.js'
 import { createTerrain, scatterRocks } from '../templates/shared/landscape.js'
@@ -44,6 +46,8 @@ test('the initial model prompt supplies the scene workflow when the tools are av
     assert.ok(prompt.includes(step),step)
   }
   assert.equal(text({toolSet:new Map()}),'')
+  assert.ok(text({toolStep:{declares:def=>tools.get(def.name)===def}}).includes('scene_init'))
+  assert.equal(text({toolStep:{declares:()=>false}}),'')
 })
 
 test('the registered catalog filters fixed assets and supplies an editable scene contract',async()=>{
@@ -563,4 +567,116 @@ test('startup errors identify the authored module and distinguish an invalid sup
   assert.doesNotMatch(error,/https:|data:|__three/)
   const bad=await run(source.replace("floor.name = 'floor'", "const g=new T.Group(); g.name='floor'; scene.add(g)"))
   assert.match(bad,/table on floor \(Group\)/)
+})
+
+test('sceneDirectory.write uses ifVersion preconditions, emits fs/observed and confines writes',async()=>{
+  const files = new Map([['scene-plan.json', Buffer.from('{"a":1}')]])
+  const versions = new Map([['scene-plan.json', 'v1']])
+  const observed = []
+  const writeCalls = []
+  const ctx = {
+    workingDirectory:{get:()=>''},
+    get:()=>{},
+    emit(event, dest, info) { observed.push({event, dest, info}) },
+    fs:{
+      resolve:file=>path.posix.resolve('/ws', file),
+      contains:(root,target)=>target === root || target.startsWith(root.endsWith('/') ? root : root + '/'),
+      processPath:p=>p,
+      stat:async dest=>{
+        const rel = path.posix.relative('/ws/room', dest)
+        return files.has(rel) ? {version:versions.get(rel)} : null
+      },
+      writeText:async(dest,content,precondition)=>{
+        writeCalls.push({dest,precondition})
+        const rel = path.posix.relative('/ws/room', dest)
+        files.set(rel, Buffer.from(content))
+        const nextVer = 'v2'
+        versions.set(rel, nextVer)
+        return {version:nextVer}
+      },
+      readBytes:async dest=>files.get(path.posix.relative('/ws/room', dest))
+    }
+  }
+  const io = await sceneDirectory(ctx, {session:{}, signal:new AbortController().signal}, 'room')
+  await io.write('scene-plan.json', '{"a":2}')
+  assert.deepEqual(writeCalls[0].precondition, {kind:'ifVersion', version:'v1'})
+  assert.deepEqual(observed[0], {event:'fs/observed', dest:'/ws/room/scene-plan.json', info:{kind:'present', version:'v2'}})
+  await assert.rejects(io.write('../escape.json', '{}'), /leaves the workspace/)
+})
+
+test('plugin tools honor strict output schemas, styleKits, structured artDirection and updated authoring prompt',async()=>{
+  const io = sceneMemory()
+  const savedImages = []
+  const attachments = {
+    async saveImage(img){ savedImages.push(img); return {id:'img_'+savedImages.length, name:img.name} },
+    imageHostPath:img=>'/tmp/'+img.name,
+    fileHostPath:f=>'/tmp/'+f.name,
+    async saveFile(f){ return {id:'file_1', name:f.name} }
+  }
+  const name = path=>path.slice('room/'.length)
+  const fs = {
+    resolve:p=>p, contains:()=>true, processPath:p=>p,
+    stat:async p=>io.files.has(name(p)) ? {version:'1'} : null,
+    lstat:async()=>({type:'directory'}),
+    writeText:async(p,content)=>{ io.files.set(name(p), Buffer.from(content)); return {version:'2'} },
+    listDir:p=>io.list(name(p)),
+    readBytes:p=>io.read(name(p))
+  }
+  const {tools, sections} = registerScenePlugin(attachments, {fs, get(){}, emit(){}, workingDirectory:{ensure:async()=>''}})
+  const exec = {signal:new AbortController().signal}
+
+  // 1. Authoring prompt reflects M1-M5 capabilities and FOV defaults
+  const prompt = sections.get('three-js-scenes:authoring').text({toolSet:tools})
+  for (const token of ['45°', '40°', '50°', 'cutaway', 'zones', 'buildRoomShell', 'applyLightingPreset', 'loadModel', 'applyWorldUV', 'decor', 'styleKits']) {
+    assert.ok(prompt.includes(token), 'Missing authoring prompt token: '+token)
+  }
+
+  // 2. scene_catalog exposes both curated defaultAssets and styleKits
+  const catTool = tools.get('scene_catalog')
+  const catOut = await catTool.execute({mode:'assets', sceneType:'interior', rendering:'realistic'}, exec)
+  assert.deepEqual(validateJsonSchemaValue(catTool.output.schema, catOut, ''), [])
+  assert.equal(catOut.art.finish.curated.filter(o=>o.provider==='polyhaven' && o.resolution==='1k').length, 4)
+  assert.ok(catOut.art.finish.styleKits.warmModern && catOut.art.finish.styleKits.industrialStudio)
+
+  // 3. scene_init accepts zones, hierarchy, palette in artDirection
+  const initTool = tools.get('scene_init')
+  const artDirection = {
+    style:'custom', rendering:'realistic', source:'request',
+    concept:'warm modern study', focalPoint:'desk', composition:'3/4 view', lighting:'morning window',
+    zones:[{id:'study', purpose:'work area', focal:'desk', objects:['desk','chair']}],
+    hierarchy:{tier1:['shell'], tier2:['desk'], tier3:['chair'], tier4:['lamp']},
+    palette:{dominant:'#e6dfd5', secondary:'#6b4c35', accent:'#b88a4a', wood:'#704d34', metal:'#b89656', luminanceContrast:'medium', temperature:'warm'}
+  }
+  const initOut = await initTool.execute({directory:'room', mode:'assets', sceneType:'interior', artDirection}, exec)
+  assert.deepEqual(validateJsonSchemaValue(initTool.output.schema, initOut, ''), [])
+
+  // 4. scene_asset_search (cc0-local + styleHint) & scene_asset_import (measuredSizeMeters: null for material)
+  const searchTool = tools.get('scene_asset_search')
+  const searchOut = await searchTool.execute({query:'brass', kind:'material', provider:'cc0-local', styleHint:'mid-century'}, exec)
+  assert.deepEqual(validateJsonSchemaValue(searchTool.output.schema, searchOut, ''), [])
+  assert.ok(searchOut.results.some(r=>r.id==='local_brushed_brass'))
+  assert.equal(searchOut.softMatched, false)
+
+  const importTool = tools.get('scene_asset_import')
+  const importOut = await importTool.execute({directory:'room', id:'local_brushed_brass', provider:'cc0-local'}, exec)
+  assert.deepEqual(validateJsonSchemaValue(importTool.output.schema, importOut, ''), [])
+  assert.equal(importOut.measuredSizeMeters, null)
+
+  // 5. scene_check & scene_preview (review and beauty) conform strictly to output.schema
+  const checkTool = tools.get('scene_check')
+  const checkOut = await checkTool.execute({directory:'room'}, exec)
+  assert.deepEqual(validateJsonSchemaValue(checkTool.output.schema, checkOut, ''), [])
+  assert.equal(checkOut.physicalStatus, 'passed')
+  assert.equal(typeof checkOut.aestheticScore, 'number')
+  assert.ok(Array.isArray(checkOut.stagingReview))
+
+  const previewTool = tools.get('scene_preview')
+  const reviewOut = await previewTool.execute({directory:'room', previewPass:'review', includeImages:true}, exec)
+  assert.deepEqual(validateJsonSchemaValue(previewTool.output.schema, reviewOut, ''), [])
+  assert.equal(reviewOut.physicalStatus, 'passed')
+  assert.ok(previewTool.output.render({directory:'room', includeImages:true}, reviewOut).some(b=>b.type==='image'))
+
+  const beautyOut = await previewTool.execute({directory:'room', previewPass:'beauty'}, exec)
+  assert.deepEqual(validateJsonSchemaValue(previewTool.output.schema, beautyOut, ''), [])
+  assert.equal(beautyOut.physicalStatus, undefined)
 })

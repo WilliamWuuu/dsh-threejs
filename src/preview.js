@@ -142,7 +142,11 @@ export async function captureViews(page, plan, previewPass = 'beauty', timeout, 
     : previewPass === 'both' ? ['beauty','clay'] : previewPass==='lighting' ? ['beauty','fixtures-off'] : [previewPass]
   const shots = []
   for (const {id,eye,target} of plan.views) {
-    const result=await page.evaluate(measureView,{id,rule:audit?.rules.find(row=>row.id===id)})
+    const result=await page.evaluate(measureView,{
+      id,
+      rule:audit?.rules.find(row=>row.id===id) ?? (audit ? {id,subjects:[]} : undefined),
+      artDirection:audit?.artDirection
+    })
     if (result) audit.views.push(result)
     for (const pass of passes) {
       const off = pass==='fixtures-off' ? await page.evaluateHandle(switchOffFixtures,{plan,measure:!!result}) : null

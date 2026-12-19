@@ -62,6 +62,22 @@ export function styleGuide(style,rendering,sceneType) {
     ],
     review:finishReview
   }
+  guide.staging={
+    palette:{
+      guidance:'Establish a 60/30/10 dominant, secondary and accent value/hue hierarchy with explicit wood and metal finishes and local luminance contrast around focal subjects.',
+      fields:['dominant','secondary','accent','wood','metal','luminanceContrast','temperature']
+    },
+    zones:{
+      guidance:'Cluster functional assemblies into named zones (e.g. sleep, study, lounge, dining) with clear circulation paths between zones.',
+      fields:['id','purpose','focal','objects']
+    },
+    hierarchy:{
+      tier1:'Architectural shell, openings, and primary hero focal assembly',
+      tier2:'Major functional furniture anchors (bed, sofa, desk, dining table, wardrobe)',
+      tier3:'Supporting furniture and soft furnishings (chairs, rug, curtains, lamps, pillows, bedding)',
+      tier4:'Micro-decor and surface accents (books, vinyl, framed art, plants, tableware)'
+    }
+  }
   return guide
 }
 
@@ -73,10 +89,35 @@ function referenceGuide(style) {
 }
 
 const phrase=z.string().trim().min(1).max(600)
+const label=z.string().trim().min(1).max(64)
+const zoneDirection=z.strictObject({
+  id:label,
+  purpose:phrase.optional(),
+  focal:label.optional(),
+  objects:z.array(label).max(32).optional()
+})
+const hierarchyDirection=z.strictObject({
+  tier1:z.array(phrase).max(16).optional(),
+  tier2:z.array(phrase).max(32).optional(),
+  tier3:z.array(phrase).max(32).optional(),
+  tier4:z.array(phrase).max(64).optional()
+})
+const paletteDirection=z.strictObject({
+  dominant:label,
+  secondary:label,
+  accent:label,
+  wood:label.optional(),
+  metal:label.optional(),
+  luminanceContrast:z.enum(['low','medium','high']).optional(),
+  temperature:z.enum(['warm','neutral','cool','mixed']).optional()
+})
 const schema=z.strictObject({
   style:z.enum(visualStyles), rendering:z.enum(renderings).optional(), source:z.enum(directionSources),
   concept:phrase, focalPoint:phrase, composition:phrase, lighting:phrase,
-  preserve:z.array(phrase).max(12).optional()
+  preserve:z.array(phrase).max(12).optional(),
+  zones:z.array(zoneDirection).max(16).optional(),
+  hierarchy:hierarchyDirection.optional(),
+  palette:paletteDirection.optional()
 })
 
 export function validateDirection(value) {
@@ -96,6 +137,32 @@ export function reviewDirection(files,sceneType) {
     return {warning:'Cannot read art-direction.json. Check the JSON and fields before assessing the design.'}
   }
   const guide=styleGuide(direction.style,direction.rendering,sceneType)
-  const review=[guide.reference?.review,guide.treatment?.review,guide.finish?.review].filter(Boolean).join(' ')
-  return {direction,...(review && {review})}
+  const cues={
+    palette:direction.palette ?? guide.staging.palette,
+    zones:direction.zones ?? guide.staging.zones,
+    hierarchy:direction.hierarchy ?? guide.staging.hierarchy
+  }
+  const stagingNotes=[]
+  const parts=[guide.reference?.review,guide.treatment?.review,guide.finish?.review]
+  if (direction.palette) {
+    const p=direction.palette
+    parts.push(`Palette: dominant ${p.dominant}, secondary ${p.secondary}, accent ${p.accent}${p.wood?`, wood ${p.wood}`:''}${p.metal?`, metal ${p.metal}`:''}. Check ${p.luminanceContrast ?? 'medium'} luminance contrast${p.temperature?` and ${p.temperature} color temperature`:''}.`)
+    if (p.dominant.toLowerCase()===p.accent.toLowerCase()) {
+      stagingNotes.push({
+        kind:'palette_accent_matches_dominant',
+        severity:'suggestion',
+        category:'palette',
+        message:'Palette accent matches dominant tone; distinguish the accent color or value for focal contrast.'
+      })
+    }
+  }
+  if (direction.zones?.length) {
+    parts.push(`Zones (${direction.zones.map(z=>z.id).join(', ')}): verify spatial clustering and unobstructed circulation between zones.`)
+  }
+  if (direction.hierarchy) {
+    const tiers=['tier1','tier2','tier3','tier4'].filter(t=>direction.hierarchy[t]?.length)
+    if (tiers.length) parts.push(`Hierarchy (${tiers.join(', ')}): check visual weight progression from shell and anchors to accents.`)
+  }
+  const review=parts.filter(Boolean).join(' ')
+  return {direction,cues,...(review && {review}),...(stagingNotes.length && {stagingReview:stagingNotes})}
 }

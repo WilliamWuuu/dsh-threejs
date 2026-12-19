@@ -5,7 +5,21 @@ import path from 'node:path'
 
 const threeBuild = path.dirname(fileURLToPath(import.meta.resolve('three')))
 const addons = path.resolve(threeBuild, '../examples/jsm')
-const mime = {png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', json:'application/json', glb:'model/gltf-binary'}
+const mime = {png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', json:'application/json', glb:'model/gltf-binary', gltf:'model/gltf+json', js:'text/javascript'}
+
+function usesModelAssets(files) {
+  for (const [name, bytes] of files) {
+    const lower = name.toLowerCase()
+    if (lower.endsWith('.glb') || lower.endsWith('.gltf')) return true
+    if (lower.startsWith('public/') && lower.endsWith('.json')) {
+      try {
+        const parsed = JSON.parse(Buffer.from(bytes).toString('utf8'))
+        if (parsed?.asset?.kind === 'model') return true
+      } catch {}
+    }
+  }
+  return false
+}
 
 // Every scene import is resolved against the published snapshot. Only the
 // plugin's own entry and the pinned Three.js modules may read from disk.
@@ -57,6 +71,10 @@ export async function bundleScene({files}) {
     if (!name.startsWith('public/')) continue
     const type = mime[path.extname(name).slice(1).toLowerCase()] ?? 'application/octet-stream'
     assets[name.slice(6)] = 'data:'+type+';base64,'+Buffer.from(bytes).toString('base64')
+  }
+  if (files.has('external-assets.js') && usesModelAssets(files)) {
+    const dracoJs = await readFile(path.join(addons, 'libs/draco/gltf/draco_decoder.js'))
+    assets['/__draco/draco_decoder.js'] = 'data:text/javascript;base64,' + dracoJs.toString('base64')
   }
   return {source:result.outputFiles[0].text, assets}
 }

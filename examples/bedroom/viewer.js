@@ -3,6 +3,58 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createKit } from './kit.js'
 import { createMounting } from './mounts.js'
 
+export function defaultFovForView(plan, view) {
+  if (Number.isFinite(view?.fov)) return view.fov
+  const cutaway = plan?.cutaway === true || (!!plan?.cutaway && typeof plan.cutaway === 'object' && plan.cutaway.enabled !== false)
+  const hasDist = Array.isArray(view?.eye) && Array.isArray(view?.target)
+  const dist = hasDist
+    ? Math.hypot(view.eye[0] - view.target[0], view.eye[1] - view.target[1], view.eye[2] - view.target[2])
+    : null
+  const sceneType = plan?.sceneType
+  const isNamedDetail = view?.shot === 'detail' || /detail|desk|bedside|close/i.test((view?.id ?? '') + ' ' + (view?.label ?? ''))
+  const isDetail = isNamedDetail || ((sceneType === 'interior' || sceneType === 'bedroom') && dist !== null && dist < 2.2)
+  if (cutaway) return isDetail ? 38 : 40
+  if (sceneType === 'interior' || sceneType === 'bedroom') {
+    if (isDetail) return 40
+    if (view?.shot === 'wide') return 48
+    return 45
+  }
+  if (sceneType === 'landscape') return isNamedDetail && (dist === null || dist < 3.5) ? 42 : 50
+  return isDetail ? 40 : 45
+}
+
+function applyNeutralEnvironment(scene, renderer, intensity = 0.35) {
+  if (scene.environment) return
+  const pmrem = new T.PMREMGenerator(renderer)
+  pmrem.compileEquirectangularShader?.()
+  const envScene = new T.Scene()
+  const roomGeo = new T.BoxGeometry(10, 6, 10)
+  const roomMat = new T.MeshBasicMaterial({ color: '#d6d2c9', side: T.BackSide })
+  const ceilingGeo = new T.PlaneGeometry(8, 8)
+  const ceilingMat = new T.MeshBasicMaterial({ color: '#ffffff', side: T.DoubleSide })
+  const ceiling = new T.Mesh(ceilingGeo, ceilingMat)
+  ceiling.position.y = 2.95
+  ceiling.rotation.x = Math.PI / 2
+  const windowGeo = new T.PlaneGeometry(4.5, 2.8)
+  const windowMat = new T.MeshBasicMaterial({ color: '#edf4ff', side: T.DoubleSide })
+  const windowPanel = new T.Mesh(windowGeo, windowMat)
+  windowPanel.position.set(0, 1.0, -4.9)
+  const floorGeo = new T.PlaneGeometry(9.5, 9.5)
+  const floorMat = new T.MeshBasicMaterial({ color: '#b7a690', side: T.DoubleSide })
+  const floorPanel = new T.Mesh(floorGeo, floorMat)
+  floorPanel.position.y = -2.95
+  floorPanel.rotation.x = Math.PI / 2
+  envScene.add(new T.Mesh(roomGeo, roomMat), ceiling, windowPanel, floorPanel)
+  const target = pmrem.fromScene(envScene, 0.04)
+  scene.environment = target.texture
+  if (scene.environmentIntensity === undefined || scene.environmentIntensity === 1) {
+    scene.environmentIntensity = intensity
+  }
+  for (const g of [roomGeo, ceilingGeo, windowGeo, floorGeo]) g.dispose()
+  for (const m of [roomMat, ceilingMat, windowMat, floorMat]) m.dispose()
+  pmrem.dispose()
+}
+
 export async function startViewer({ buildScene, plan, cup }) {
   const canvas = document.querySelector('canvas')
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
@@ -12,7 +64,7 @@ export async function startViewer({ buildScene, plan, cup }) {
   renderer.toneMapping = T.ACESFilmicToneMapping
   const scene = new T.Scene()
   const far = Math.max(100, Math.hypot(...plan.room)*3, ...plan.views.map(v=>Math.hypot(...v.eye)+Math.hypot(...v.target)))
-  const camera = new T.PerspectiveCamera(63, 1, 0.025, far)
+  const camera = new T.PerspectiveCamera(defaultFovForView(plan, plan.views?.[0]), 1, 0.025, far)
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
   controls.minDistance = 0.18
@@ -23,6 +75,7 @@ export async function startViewer({ buildScene, plan, cup }) {
   // Pre-0.3 plans supplied this callback during construction, even for a still preview.
   if (Array.isArray(plan.interactions)) context.interact = () => {}
   const world = await buildScene(context)
+  if (!scene.environment) applyNeutralEnvironment(scene, renderer, 0.35)
   const groundHeight = world?.groundHeight ?? (() => 0)
   const named = new Map()
   scene.traverse(o => {
@@ -62,7 +115,7 @@ export async function startViewer({ buildScene, plan, cup }) {
   let selectingView = false
   function view(id) {
     const v = plan.views.find(v => v.id === id)
-    camera.fov = v.fov ?? 63
+    camera.fov = defaultFovForView(plan, v)
     camera.updateProjectionMatrix()
     camera.position.fromArray(v.eye)
     controls.target.fromArray(v.target)

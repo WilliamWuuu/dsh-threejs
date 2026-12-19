@@ -1,10 +1,11 @@
 import {PerspectiveCamera, Vector3} from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
+import {defaultFov} from '../shared/studio.js'
 
 // The framing grid also works when WebGL is unavailable.
 export function createGrid(canvas,onPose) {
   const ctx = canvas.getContext('2d')
-  const camera = new PerspectiveCamera(45,1,0.05,200)
+  const camera = new PerspectiveCamera(defaultFov,1,0.05,200)
   camera.position.set(5,4.2,7)
   const controls = new OrbitControls(camera,canvas)
   controls.screenSpacePanning = false
@@ -82,6 +83,82 @@ export function createGrid(canvas,onPose) {
     ctx.restore()
   }
 
+  const worldPoint = (x,y,z)=>new Vector3(x,y,z).applyMatrix4(camera.matrixWorldInverse)
+  function projectWorld(x,y,z) {
+    const p = worldPoint(x,y,z)
+    if (p.z >= -camera.near) return null
+    return project(p)
+  }
+
+  function drawHumanScale(ink) {
+    const cx = 0.55, cz = 0
+    const camDir = new Vector3(camera.position.x - cx, 0, camera.position.z - cz)
+    if (camDir.lengthSq() < 1e-6) camDir.set(0, 0, 1)
+    camDir.normalize()
+    const right = new Vector3(camDir.z, 0, -camDir.x)
+    const pt = (lateral, y) => projectWorld(cx + right.x * lateral, y, cz + right.z * lateral)
+
+    const base = pt(0, 0)
+    const top = pt(0, 1.70)
+    const eye = pt(0, 1.58)
+    if (!base || !top || !eye) return
+    const pxHeight = Math.hypot(base[0] - top[0], base[1] - top[1])
+    if (pxHeight < 6) return
+
+    // Project a minimal 1.70m architectural figure silhouette in 3D space.
+    const profile = [
+      [-0.08, 0], [-0.09, 0.45], [-0.13, 0.88], [-0.19, 1.38],
+      [-0.06, 1.46], [-0.05, 1.50],
+      [-0.09, 1.55], [-0.09, 1.64], [0, 1.70],
+      [0.09, 1.64], [0.09, 1.55],
+      [0.05, 1.50], [0.06, 1.46],
+      [0.19, 1.38], [0.13, 0.88], [0.09, 0.45], [0.08, 0],
+      [0.02, 0], [0.02, 0.82], [-0.02, 0.82], [-0.02, 0]
+    ]
+    const pts = profile.map(([l, y]) => pt(l, y))
+    if (pts.some(p => !p)) return
+
+    ctx.save()
+    ctx.strokeStyle = ink
+    ctx.fillStyle = ink
+    ctx.globalAlpha = 0.24
+    ctx.beginPath()
+    ctx.moveTo(pts[0][0], pts[0][1])
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1])
+    ctx.closePath()
+    ctx.fill()
+
+    ctx.globalAlpha = 0.62
+    ctx.lineWidth = 1.2
+    ctx.stroke()
+
+    // Height gauge (1.70m) & eye-height tick (1.58m)
+    const gBase = pt(0.28, 0)
+    const gTop = pt(0.28, 1.70)
+    const gEye = pt(0.28, 1.58)
+    if (gBase && gTop && gEye) {
+      ctx.globalAlpha = 0.56
+      ctx.lineWidth = 1.1
+      ctx.beginPath()
+      ctx.moveTo(gBase[0], gBase[1])
+      ctx.lineTo(gTop[0], gTop[1])
+      ctx.moveTo(gBase[0] - 4, gBase[1])
+      ctx.lineTo(gBase[0] + 4, gBase[1])
+      ctx.moveTo(gTop[0] - 4, gTop[1])
+      ctx.lineTo(gTop[0] + 4, gTop[1])
+      ctx.moveTo(gEye[0] - 5, gEye[1])
+      ctx.lineTo(gEye[0] + 2, gEye[1])
+      ctx.stroke()
+
+      ctx.globalAlpha = 0.78
+      ctx.font = '600 11px system-ui, sans-serif'
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('1.7m', gTop[0] + 6, gTop[1])
+    }
+    ctx.restore()
+  }
+
   function drawAxes() {
     const axes = []
     for (const [index,label] of ['X','Y','Z'].entries()) {
@@ -131,7 +208,9 @@ export function createGrid(canvas,onPose) {
     camera.aspect = width/height
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    drawGrid(getComputedStyle(canvas).color)
+    const ink = getComputedStyle(canvas).color
+    drawGrid(ink)
+    drawHumanScale(ink)
     drawAxes()
   }
   const invalidate = ()=>{ frame ??= requestAnimationFrame(draw) }

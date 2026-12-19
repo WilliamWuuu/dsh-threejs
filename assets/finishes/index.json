@@ -1,37 +1,374 @@
-[
-  {
-    "id": "american_walnut_veneer",
-    "kind": "material",
-    "use": "Cabinet fronts and tabletops. Use surfaceMeters:[1,1] with metre UVs, grain along V. Offset adjacent boards.",
-    "provider": "polyhaven",
-    "resolution": "1k"
-  },
-  {
-    "id": "herringbone_parquet",
-    "kind": "material",
-    "use": "Floor. Use surfaceMeters:[width,depth] for a single 0..1 UV span. The repeat is 3.4 m. Try roughnessRange:[0.36,0.94] for satin wood.",
-    "provider": "polyhaven",
-    "resolution": "1k"
-  },
-  {
-    "id": "mid_century_lounge_chair",
-    "kind": "model",
-    "use": "Upholstered lounge chair. Try heightMeters:1.08, floorContacts:true. Check seat height and clearance.",
-    "provider": "polyhaven",
-    "resolution": "1k"
-  },
-  {
-    "id": "croissant",
-    "kind": "model",
-    "use": "Pastry. Start with heightMeters:0.065, baseContact:true. Mount on a plate and check the footprint.",
-    "provider": "polyhaven",
-    "resolution": "1k"
-  },
-  {
-    "id": "meadow",
-    "kind": "hdri",
-    "use": "Distant leafy daylight view only when appropriate. In async buildScene call await loadWindowView(scene,path) from ./window-view.js. Remove opaque scenery planes. Keep window frames and indoor lighting.",
-    "provider": "polyhaven",
-    "resolution": "2k"
+{
+  "version": 2,
+  "defaultAssets": [
+    {
+      "id": "american_walnut_veneer",
+      "kind": "material",
+      "use": "Cabinet fronts and tabletops. Use surfaceMeters:[1,1] with metre UVs, grain along V. Offset adjacent boards.",
+      "provider": "polyhaven",
+      "resolution": "1k"
+    },
+    {
+      "id": "herringbone_parquet",
+      "kind": "material",
+      "use": "Floor. Use surfaceMeters:[width,depth] for a single 0..1 UV span. The repeat is 3.4 m. Try roughnessRange:[0.36,0.94] for satin wood.",
+      "provider": "polyhaven",
+      "resolution": "1k"
+    },
+    {
+      "id": "mid_century_lounge_chair",
+      "kind": "model",
+      "use": "Upholstered lounge chair. Try heightMeters:1.08, floorContacts:true. Check seat height and clearance.",
+      "provider": "polyhaven",
+      "resolution": "1k"
+    },
+    {
+      "id": "croissant",
+      "kind": "model",
+      "use": "Pastry. Start with heightMeters:0.065, baseContact:true. Mount on a plate and check the footprint.",
+      "provider": "polyhaven",
+      "resolution": "1k"
+    },
+    {
+      "id": "meadow",
+      "kind": "hdri",
+      "use": "Distant leafy daylight view only when appropriate. In async buildScene call await loadWindowView(scene,path) from ./window-view.js. Remove opaque scenery planes. Keep window frames and indoor lighting.",
+      "provider": "polyhaven",
+      "resolution": "2k"
+    }
+  ],
+  "styleKits": {
+    "warmModern": {
+      "label": "Warm Modern",
+      "description": "Warm walnut timber, satin herringbone flooring, lime plaster walls, tactile boucle upholstery, and matte brushed brass accents.",
+      "palette": {
+        "dominant": "#d8cfc2",
+        "secondary": "#6b4c35",
+        "accent": "#b88a4a",
+        "wood": "#704d34",
+        "metal": "#b89656"
+      },
+      "assets": [
+        {
+          "id": "herringbone_parquet",
+          "role": "floor",
+          "kind": "material",
+          "provider": "polyhaven",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [3.4, 3.4],
+          "roughnessRange": [0.36, 0.94],
+          "use": "Primary satin wood flooring with calibrated 3.4m parquet repeat."
+        },
+        {
+          "id": "american_walnut_veneer",
+          "role": "wood",
+          "kind": "material",
+          "provider": "polyhaven",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [1.0, 1.0],
+          "roughnessRange": [0.38, 0.78],
+          "use": "Cabinetry, shelving, and dining/console tabletops."
+        },
+        {
+          "id": "Plaster001",
+          "role": "wall",
+          "kind": "material",
+          "provider": "ambientcg",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [2.2, 2.2],
+          "roughnessRange": [0.76, 0.96],
+          "use": "Soft troweled plaster finish for interior walls."
+        },
+        {
+          "id": "local_linen_boucle",
+          "role": "fabric",
+          "kind": "material",
+          "provider": "cc0-local",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [0.45, 0.45],
+          "roughnessRange": [0.84, 0.98],
+          "color": "#dfd8cc",
+          "roughness": 0.92,
+          "use": "Warm cream woven boucle for sofas, cushions, and armchairs."
+        },
+        {
+          "id": "local_brushed_brass",
+          "role": "metal",
+          "kind": "material",
+          "provider": "cc0-local",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [0.5, 0.5],
+          "roughnessRange": [0.22, 0.42],
+          "color": "#c6a35e",
+          "metalness": 0.92,
+          "roughness": 0.3,
+          "use": "Lamp stems, hardware pulls, and chair frames."
+        },
+        {
+          "id": "mid_century_lounge_chair",
+          "role": "seating",
+          "kind": "model",
+          "provider": "polyhaven",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "heightMeters": 1.08,
+          "fitMeters": [0.82, 1.08, 0.86],
+          "use": "Hero lounge chair anchor with floorContacts:true."
+        }
+      ]
+    },
+    "nordicMinimal": {
+      "label": "Nordic Minimal",
+      "description": "Pale ash/oak floorboards, matte mineral walls, crisp natural linen, and muted blackened steel.",
+      "palette": {
+        "dominant": "#eae6df",
+        "secondary": "#c9b394",
+        "accent": "#3b4248",
+        "wood": "#c8b08c",
+        "metal": "#35393e"
+      },
+      "assets": [
+        {
+          "id": "Wood051",
+          "role": "floor",
+          "kind": "material",
+          "provider": "ambientcg",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [2.4, 2.4],
+          "roughnessRange": [0.45, 0.88],
+          "use": "Light Nordic white-oak wide planks."
+        },
+        {
+          "id": "Fabric030",
+          "role": "fabric",
+          "kind": "material",
+          "provider": "ambientcg",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [0.6, 0.6],
+          "roughnessRange": [0.82, 0.98],
+          "use": "Crisp oatmeal linen for bedding, drapes, and sofa upholstery."
+        },
+        {
+          "id": "local_chalk_plaster",
+          "role": "wall",
+          "kind": "material",
+          "provider": "cc0-local",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [2.5, 2.5],
+          "roughnessRange": [0.8, 0.96],
+          "color": "#edeae2",
+          "roughness": 0.9,
+          "use": "Matte chalk-white architectural plaster."
+        },
+        {
+          "id": "meadow",
+          "role": "hdri",
+          "kind": "hdri",
+          "provider": "polyhaven",
+          "license": "CC0-1.0",
+          "resolution": "2k",
+          "use": "Soft overcast-to-daylight window view."
+        }
+      ]
+    },
+    "japandiNatural": {
+      "label": "Japandi Natural",
+      "description": "Balanced pale cedar and warm walnut accents, honed travertine stone, raw linen, and matte stoneware.",
+      "palette": {
+        "dominant": "#dfd7ca",
+        "secondary": "#9a7d5c",
+        "accent": "#4d5949",
+        "wood": "#9b7b56",
+        "metal": "#3c3834"
+      },
+      "assets": [
+        {
+          "id": "american_walnut_veneer",
+          "role": "wood",
+          "kind": "material",
+          "provider": "polyhaven",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [1.2, 1.2],
+          "roughnessRange": [0.46, 0.85],
+          "use": "Low-profile timber joinery, slats, and tea tables."
+        },
+        {
+          "id": "local_travertine_matte",
+          "role": "stone",
+          "kind": "material",
+          "provider": "cc0-local",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [1.4, 1.4],
+          "roughnessRange": [0.58, 0.86],
+          "color": "#d6cbb9",
+          "roughness": 0.72,
+          "use": "Honed travertine plinths, hearth slabs, and coffee table tops."
+        },
+        {
+          "id": "local_washi_plaster",
+          "role": "wall",
+          "kind": "material",
+          "provider": "cc0-local",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [2.0, 2.0],
+          "roughnessRange": [0.82, 0.97],
+          "color": "#e3dccf",
+          "roughness": 0.91,
+          "use": "Warm earthen sand-plaster walls."
+        },
+        {
+          "id": "Fabric030",
+          "role": "fabric",
+          "kind": "material",
+          "provider": "ambientcg",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [0.5, 0.5],
+          "roughnessRange": [0.85, 0.98],
+          "use": "Unbleached flax linen cushions and curtains."
+        }
+      ]
+    },
+    "midCenturyLounge": {
+      "label": "Mid-Century Lounge",
+      "description": "Rich walnut paneling, terrazzo or parquet flooring, cognac/ochre textiles, brushed brass, and sculptural lounge seating.",
+      "palette": {
+        "dominant": "#d6ccbd",
+        "secondary": "#5d3b27",
+        "accent": "#b65a2e",
+        "wood": "#643e28",
+        "metal": "#c29c52"
+      },
+      "assets": [
+        {
+          "id": "american_walnut_veneer",
+          "role": "wood",
+          "kind": "material",
+          "provider": "polyhaven",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [1.0, 1.0],
+          "roughnessRange": [0.34, 0.72],
+          "use": "Credenza fronts, wall paneling, and lounge chair shells."
+        },
+        {
+          "id": "herringbone_parquet",
+          "role": "floor",
+          "kind": "material",
+          "provider": "polyhaven",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [3.4, 3.4],
+          "roughnessRange": [0.32, 0.88],
+          "use": "Warm satin parquet floor."
+        },
+        {
+          "id": "Terrazzo005",
+          "role": "stone",
+          "kind": "material",
+          "provider": "ambientcg",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [1.5, 1.5],
+          "roughnessRange": [0.28, 0.62],
+          "use": "Honed terrazzo side-table surfaces or entry plinth."
+        },
+        {
+          "id": "mid_century_lounge_chair",
+          "role": "seating",
+          "kind": "model",
+          "provider": "polyhaven",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "heightMeters": 1.08,
+          "fitMeters": [0.85, 1.08, 0.88],
+          "use": "Signature sculpted mid-century lounge chair."
+        },
+        {
+          "id": "local_brushed_brass",
+          "role": "metal",
+          "kind": "material",
+          "provider": "cc0-local",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [0.5, 0.5],
+          "roughnessRange": [0.2, 0.38],
+          "color": "#c9a459",
+          "metalness": 0.94,
+          "roughness": 0.28,
+          "use": "Sputnik/arc lamp arms and credenza legs."
+        }
+      ]
+    },
+    "industrialStudio": {
+      "label": "Industrial Studio",
+      "description": "Board-formed or troweled concrete, blackened steel, reclaimed dark timber, and warm tungsten contrast.",
+      "palette": {
+        "dominant": "#8f8d88",
+        "secondary": "#343538",
+        "accent": "#c07838",
+        "wood": "#59412f",
+        "metal": "#2b2d30"
+      },
+      "assets": [
+        {
+          "id": "Concrete034",
+          "role": "floor",
+          "kind": "material",
+          "provider": "ambientcg",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [2.8, 2.8],
+          "roughnessRange": [0.52, 0.92],
+          "use": "Poured concrete studio slab."
+        },
+        {
+          "id": "Metal032",
+          "role": "metal",
+          "kind": "material",
+          "provider": "ambientcg",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [1.0, 1.0],
+          "roughnessRange": [0.3, 0.65],
+          "use": "Darkened rolled steel shelving uprights and window mullions."
+        },
+        {
+          "id": "local_raw_concrete",
+          "role": "wall",
+          "kind": "material",
+          "provider": "cc0-local",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [2.4, 2.4],
+          "roughnessRange": [0.68, 0.95],
+          "color": "#8b8882",
+          "roughness": 0.84,
+          "use": "Architectural matte concrete wall finish."
+        },
+        {
+          "id": "american_walnut_veneer",
+          "role": "wood",
+          "kind": "material",
+          "provider": "polyhaven",
+          "license": "CC0-1.0",
+          "resolution": "1k",
+          "tileMeters": [1.2, 1.2],
+          "roughnessRange": [0.45, 0.85],
+          "use": "Worktable slabs and warm timber shelving."
+        }
+      ]
+    }
   }
-]
+}

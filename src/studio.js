@@ -12,6 +12,7 @@ function describe(scene, directory, label, previous) {
     id:randomUUID(), directory, revision:scene.revision, number:(previous?.number ?? 0)+1,
     label:(!label?.trim() && previous?.directory===directory ? fallback : change || fallback).slice(0,120),
     objects:scene.plan.objects.map(o=>o.id),
+    mounts:Object.fromEntries(scene.plan.objects.filter(o=>o.mount).map(o=>[o.id,o.mount])),
     names:Object.fromEntries(scene.plan.objects.filter(o=>o.labelEn || o.labelZh || o.label)
       .map(o=>[o.id,{en:o.labelEn,zh:o.labelZh,label:o.label}])),
     views:scene.plan.views.map(({id,label,labelZh,labelEn,eye,target,fov})=>({
@@ -108,11 +109,15 @@ export function createStudio(maxBytes = 256*1024*1024) {
   }
 
   function mount(ctx,projectFor) {
-    const handler = async (req,res) => {
-      const admission = ctx.connection.admit(req)
-      if ('rejection' in admission || admission.peer !== ctx.connection.browserPeer) {
-        res.writeHead(admission.rejection ?? 403).end()
-        return
+    const handler = async (req,res,peer) => {
+      if (peer === undefined) {
+        // DSH 0.2 dispatches the request without an admitted Peer.
+        const admission = ctx.connection.admit(req)
+        if ('rejection' in admission || admission.peer !== ctx.connection.browserPeer)
+          return res.writeHead(admission.rejection ?? 403).end()
+      } else if (peer.principal.kind !== 'owner') {
+        // DSH 0.3 authenticates the route before dispatch. Desktop has its own owner Peer.
+        return res.writeHead(403).end()
       }
       const url = new URL(req.url,'http://localhost')
       const session = url.searchParams.get('session')
@@ -132,6 +137,44 @@ export function createStudio(maxBytes = 256*1024*1024) {
           return res.writeHead(204).end()
         } catch {
           return res.writeHead(422).end()
+        }
+      }
+      if (req.method==='POST' && url.pathname===studioPath+'/mount') {
+        if (req.headers['content-type']!=='application/json') return res.writeHead(415).end()
+        let data = ''
+        try {
+          for await (const chunk of req) {
+            data += chunk
+            if (data.length>4096) return res.writeHead(413).end()
+          }
+          const {id,at,turn} = JSON.parse(data)
+          if (typeof id!=='string' || !id || !Array.isArray(at) || at.length!==2 || !at.every(Number.isFinite) ||
+              (turn!==undefined && !Number.isFinite(turn))) {
+            return res.writeHead(400).end()
+          }
+          const project = projectFor?.(session)
+          if (!project?.writeMount) return res.writeHead(404).end()
+          const snapshotId = url.searchParams.get('id')
+          const item = snapshotId
+            ? entries.find(entry=>entry.session===session && entry.meta.id===snapshotId)
+            : entries.findLast(entry=>entry.session===session)
+          if (snapshotId && !item) return res.writeHead(404).end()
+          const {scene:updatedScene,mount:updatedMount} = await project.writeMount(id,{at,turn})
+          if (item) {
+            const nextPayload = retain(await bundleScene(updatedScene))
+            item.payload.release()
+            item.payload = nextPayload
+            item.meta.mounts = {...(item.meta.mounts ?? {}), [id]:updatedMount}
+            item.meta.revision = updatedScene.revision
+            if (item.reference) item.reference.revision = updatedScene.revision
+          }
+          res.setHeader('Content-Type','application/json')
+          return res.writeHead(200).end(JSON.stringify({ok:true,id,mount:updatedMount,revision:updatedScene.revision}))
+        } catch (error) {
+          if (error instanceof SyntaxError) return res.writeHead(400).end()
+          const status = /not mounted|Invalid mount|scene-plan\.json/i.test(error?.message) ? 400 : 422
+          res.setHeader('Content-Type','application/json')
+          return res.writeHead(status).end(JSON.stringify({error:String(error?.message ?? 'mount failed')}))
         }
       }
       const initialView = url.pathname===studioPath+'/camera'
@@ -183,7 +226,7 @@ export function createStudio(maxBytes = 256*1024*1024) {
       res.writeHead(404).end()
     }
     ctx.effect(()=>{
-      const unregister = ctx.webServer.register({kind:'prefix',path:studioPath,handler})
+      const unregister = ctx.webServer.register({kind:'prefix',path:studioPath,auth:'required',handler})
       const timer = setInterval(()=>{ for (const client of clients.keys()) client.write(': ping\n\n') },20000)
       return ()=>{
         clearInterval(timer)

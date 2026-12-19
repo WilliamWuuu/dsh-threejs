@@ -115,17 +115,39 @@ function Preview({sessionId, session, running, project, zh}) {
   const [sending,setSending] = useState(false)
   const [expanded,setExpanded] = useState(false)
   const [retry,setRetry] = useState(0)
+  const [transformMode,setTransformMode] = useState('none')
+  const [mountStatus,setMountStatus] = useState('')
+  const mountTimer = useRef(null)
   const latest = versions.at(-1)
   const messages = {
     connecting:t('连接中','Connecting…'), reconnecting:t('正在重连','Reconnecting…'),
     restoring:t('正在打开项目','Opening project…'),restore:t('无法打开上次的场景，请检查工程文件或让 AI 重新发布。','Could not open the last scene. Check the project files or ask the agent to publish again.'),
     unavailable:t('无法读取此版本','This version is unavailable.'),timeout:t('加载超时','Loading timed out.'),
     sent:t('已发送','Sent'),failed:t('发送失败，请重试','Could not send. Try again.'),
-    expired:t('画面已过期，请切换到当前画面','This preview expired. Switch to the current view.')
+    expired:t('画面已过期，请切换到当前画面','This preview expired. Switch to the current view.'),
+    saving:t('保存中…','Saving…'),saved:t('已保存','Saved'),saveFailed:t('保存失败','Save failed')
   }
 
   useEffect(()=>{
-    const viewer = createViewport(canvas.current,setScene,setStatus)
+    const viewer = createViewport(canvas.current,setScene,setStatus,async ({meta:activeMeta,id,mount})=>{
+      clearTimeout(mountTimer.current)
+      setMountStatus('saving')
+      try {
+        const response = await fetch(endpoint(sessionId,'mount',activeMeta?.id),{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({id,at:mount.at,turn:mount.turn})
+        })
+        if (!response.ok) throw Error('mount')
+        const payload = await response.json().catch(()=>null)
+        setVersions(prev=>prev.map(v=>v.id===activeMeta?.id
+          ? {...v,revision:payload?.revision ?? v.revision,mounts:{...(v.mounts ?? {}),[id]:payload?.mount ?? mount}}
+          : v))
+        setMountStatus('saved')
+        mountTimer.current = setTimeout(()=>setMountStatus(''),2500)
+      } catch {
+        setMountStatus('saveFailed')
+      }
+    })
     viewport.current = viewer
     const events = new EventSource(endpoint(sessionId,'events'))
     let seen,closed = false
@@ -150,6 +172,7 @@ function Preview({sessionId, session, running, project, zh}) {
     events.onerror = ()=>setConnection('reconnecting')
     return ()=>{
       closed = true
+      clearTimeout(mountTimer.current)
       events.close()
       viewer.destroy()
     }
@@ -188,9 +211,16 @@ function Preview({sessionId, session, running, project, zh}) {
       setSending(false)
     }
   }
+  const changeTransformMode = mode=>{
+    const next = mode==='translate' || mode==='rotate' ? mode : 'none'
+    setTransformMode(next)
+    viewport.current?.setTransformMode(next)
+  }
+  const singleSelected = selection.length===1 ? selection[0] : null
+  const canTransform = !!(singleSelected && meta?.mounts?.[singleSelected])
   const send = sending?t('发送中','Sending…'):running?t('插话','Steer'):t('发送','Send')
   const version = v=>'V'+v.number
-  const progress = messages[connection] || (status.loading?t('加载中…','Loading…'):running?t('生成中…','Generating…'):'')
+  const progress = messages[connection] || (status.loading?t('加载中…','Loading…'):running?t('生成中…','Generating…'):messages[mountStatus] || '')
   return <section className={'studio-preview'+(expanded?' is-expanded':'')}>
     {meta && <div className="studio-tools">
       <strong>{t('场景','Scene')}</strong>
@@ -216,6 +246,14 @@ function Preview({sessionId, session, running, project, zh}) {
         {meta.views.map((v,i)=><button key={v.id} onClick={()=>viewport.current.view(v.id)}>
           {viewName(v,i,zh)}
         </button>)}
+        {canTransform && <span className="studio-gizmo" role="group" aria-label={t('调整位置','Transform')}>
+          <button type="button" className={transformMode==='translate'?'is-active':''} aria-pressed={transformMode==='translate'}
+            onClick={()=>changeTransformMode('translate')}>{t('移动','Move')}</button>
+          <button type="button" className={transformMode==='rotate'?'is-active':''} aria-pressed={transformMode==='rotate'}
+            onClick={()=>changeTransformMode('rotate')}>{t('旋转','Rotate')}</button>
+          <button type="button" className={transformMode==='none'?'is-active':''} aria-pressed={transformMode==='none'}
+            onClick={()=>changeTransformMode('none')}>{t('关闭','Off')}</button>
+        </span>}
         <span className="studio-hint">{t('拖动环视 · 滚轮缩放 · 点击多选','Drag to orbit · Scroll to zoom · Click to select')}</span>
       </div>
       <form onSubmit={submit} className="studio-feedback">
@@ -257,7 +295,7 @@ function Studio({sessionId,useSession,useSessions,renderFactorySlot,ctx}) {
   const root = useRef(null)
   const resize = value=>setWidth(Math.max(20,Math.min(65,value)))
   return <div className="three-studio" lang={zh?"zh-CN":"en"}>
-    <div className="studio-title">
+    <div className="studio-title" data-window-drag="">
       <strong>Three.js Studio</strong>
       <button onClick={()=>ctx.layout.selectPanel(null)}>{zh?'返回对话':'Back to chat'}</button>
     </div>

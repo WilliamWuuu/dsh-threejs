@@ -1,8 +1,18 @@
 // Bundled with a project and executed only inside the opaque preview frame.
-import { DefaultLoadingManager, BoxHelper, Raycaster, Vector2, Vector3 } from 'three'
+import { DefaultLoadingManager, BoxHelper, Matrix3, Matrix4, Quaternion, Raycaster, Vector2, Vector3 } from 'three'
+import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { channel, validCamera } from '../shared/studio.js'
 
-const {assets, objects, views} = window.sceneInput
+const NativeURL = globalThis.URL
+globalThis.URL = class extends NativeURL {
+  constructor(url, base) {
+    if (base === undefined) super(url)
+    else super(url, base === 'about:srcdoc' || String(base).startsWith('blob:null/') ? 'https://scene.invalid/' : base)
+  }
+}
+
+const {assets, objects, views, mounts = {}} = window.sceneInput
+const currentMounts = new Map(Object.entries(mounts))
 const send = data => parent.postMessage({channel,...data}, '*')
 const resolve = url => {
   const path = new URL(url,'https://scene.invalid/')
@@ -11,6 +21,7 @@ const resolve = url => {
 const fetchData = window.fetch.bind(window)
 window.fetch = (url, options) => fetchData(resolve(url instanceof Request ? url.url : url),options)
 DefaultLoadingManager.setURLModifier(resolve)
+globalThis.__dshDracoPath = '/__draco/'
 
 // DSH briefly hides the embedded panel during some conversation transitions.
 // Avoid resizing the project's render targets to zero, including older viewers.
@@ -31,6 +42,102 @@ const ids = new Set(objects)
 let selection = []
 const markers = []
 let view = views[0]
+let transformMode = 'none'
+let gizmoActive = false
+
+const mountAxes = {top:[0,1,0], bottom:[0,-1,0], front:[0,0,1], back:[0,0,-1], right:[1,0,0], left:[-1,0,0]}
+const oppositeFace = {bottom:'top', top:'bottom', back:'front', front:'back', left:'right', right:'left'}
+function mountFrame(face, matrix) {
+  const n = new Vector3(...(mountAxes[face] ?? mountAxes.top))
+  const u = new Vector3(...(n.x ? [0,0,1] : [1,0,0]))
+  if (matrix) {
+    n.applyNormalMatrix(new Matrix3().getNormalMatrix(matrix))
+    u.transformDirection(matrix)
+  }
+  const v = new Vector3().crossVectors(u, n).normalize()
+  const rotation = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(u, n, v))
+  return {n, u, v, rotation}
+}
+function cleanNumber(value, decimals) {
+  const n = Number(value.toFixed(decimals))
+  return Object.is(n, -0) ? 0 : n
+}
+function computeMountPose(object, mount) {
+  const surface = scene.getObjectByName(mount.on)
+  if (!surface?.geometry) return null
+  surface.updateMatrixWorld(true)
+  object.updateMatrixWorld(true)
+  if (!surface.geometry.boundingBox) surface.geometry.computeBoundingBox()
+  const face = mount.face ?? 'top'
+  const local = mountFrame(face)
+  const world = mountFrame(face, surface.matrixWorld)
+  const localCenter = surface.geometry.boundingBox.getCenter(new Vector3())
+  const localPos = surface.worldToLocal(object.getWorldPosition(new Vector3())).sub(localCenter)
+  const at = [cleanNumber(localPos.dot(local.u), 4), cleanNumber(localPos.dot(local.v), 4)]
+  const base = mountFrame(oppositeFace[mount.from ?? 'bottom'])
+  const qObj = object.getWorldQuaternion(new Quaternion())
+  const qRel = qObj.clone().multiply(base.rotation).multiply(world.rotation.clone().invert())
+  const sinHalf = qRel.x * world.n.x + qRel.y * world.n.y + qRel.z * world.n.z
+  let deg = (2 * Math.atan2(sinHalf, qRel.w)) * 180 / Math.PI
+  deg = ((deg + 180) % 360 + 360) % 360 - 180
+  const turn = cleanNumber(deg, 2)
+  return {...mount, at, turn}
+}
+
+const transformControls = new TransformControls(camera, canvas)
+const gizmoHelper = transformControls.getHelper()
+gizmoHelper.visible = false
+scene.add(gizmoHelper)
+
+function syncGizmo() {
+  const id = selection.length === 1 ? selection[0] : null
+  const object = id && transformMode !== 'none' && currentMounts.has(id) ? scene.getObjectByName(id) : null
+  if (object) {
+    transformControls.setMode(transformMode)
+    transformControls.attach(object)
+    gizmoHelper.visible = true
+  } else {
+    transformControls.detach()
+    gizmoHelper.visible = false
+  }
+}
+
+transformControls.addEventListener('mouseDown', () => {
+  gizmoActive = true
+  if (controls) controls.enabled = false
+  if (transformControls.object) transformControls.object.matrixAutoUpdate = true
+})
+transformControls.addEventListener('dragging-changed', event => {
+  if (controls) controls.enabled = !event.value
+  if (event.value) gizmoActive = true
+})
+transformControls.addEventListener('objectChange', () => {
+  const object = transformControls.object
+  if (!object) return
+  object.updateMatrixWorld(true)
+  for (const {highlight} of markers) highlight.update()
+  render()
+  positionMarkers()
+})
+transformControls.addEventListener('mouseUp', () => {
+  const object = transformControls.object
+  if (object) {
+    object.updateMatrixWorld(true)
+    const id = object.name
+    const prevMount = currentMounts.get(id)
+    if (prevMount) {
+      const nextMount = computeMountPose(object, prevMount)
+      if (nextMount) {
+        currentMounts.set(id, nextMount)
+        send({type:'transform', id, mount:nextMount})
+      }
+    }
+    for (const {highlight} of markers) highlight.update()
+    render()
+    positionMarkers()
+  }
+  setTimeout(() => { gizmoActive = false }, 0)
+})
 
 function cameraState() {
   return {eye:camera.position.toArray(), target:controls?.target.toArray() ?? view.target, fov:camera.fov}
@@ -80,6 +187,7 @@ function select(list) {
     document.body.append(badge)
     markers.push({highlight,badge})
   }
+  syncGizmo()
   render()
   positionMarkers()
   send({type:'selection', selection, camera:cameraState()})
@@ -88,10 +196,12 @@ function select(list) {
 let start
 canvas.addEventListener('pointerdown', e => { start = [e.clientX, e.clientY] })
 canvas.addEventListener('pointerup', e => {
+  if (transformControls.dragging || gizmoActive) return
   if (!start || e.button !== 0 || Math.hypot(e.clientX-start[0], e.clientY-start[1]) > 5) return
   const ray = new Raycaster()
   ray.setFromCamera(new Vector2(e.clientX/innerWidth*2-1, 1-e.clientY/innerHeight*2), camera)
-  let object = ray.intersectObjects(scene.children,true).find(hit=>hit.object.isMesh)?.object
+  const pickables = scene.children.filter(c => c !== gizmoHelper && !markers.some(m => m.highlight === c))
+  let object = ray.intersectObjects(pickables,true).find(hit=>hit.object.isMesh)?.object
   while (object && !ids.has(object.name)) object = object.parent
   const id = object?.name
   select(!id ? [] : selection.includes(id) ? selection.filter(item=>item!==id) : [...selection,id])
@@ -115,10 +225,19 @@ window.addEventListener('message', ({source,data}) => {
         controls.update()
       } else camera.lookAt(...pose.target)
     }
+    if (data.transformMode) {
+      transformMode = data.transformMode === 'translate' || data.transformMode === 'rotate' ? data.transformMode : 'none'
+    }
     select(data.selection ?? [])
     send({type:'ready',camera:cameraState(),selection})
   }
   if (data.type === 'select') select(data.selection)
+  if (data.type === 'transformMode') {
+    transformMode = data.mode === 'translate' || data.mode === 'rotate' ? data.mode : 'none'
+    syncGizmo()
+    render()
+    positionMarkers()
+  }
   if (data.type === 'view') {
     const next = views.find(v=>v.id === data.id)
     if (next) {

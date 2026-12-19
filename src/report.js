@@ -1,7 +1,14 @@
 // Keep the evidence in checked and issues. These lines point to the first
 // concrete example in each category that contributed to the check result.
-export function summarizeCheck({status, checked, issues = []}, errors = []) {
+export function summarizeCheck({status, physicalStatus, aestheticScore, stagingReview, checked, issues = []}, errors = []) {
   const lines = [`Scene check: ${status}`]
+  if (physicalStatus) lines.push(`Physical status: ${physicalStatus}`)
+  if (Number.isFinite(aestheticScore)) {
+    const first = stagingReview?.[0]
+    lines.push(first
+      ? `Aesthetic score: ${aestheticScore}/100 (${stagingReview.length} note(s); first: ${first.message})`
+      : `Aesthetic score: ${aestheticScore}/100`)
+  }
   if (errors.length) lines.push(`Rendering error: ${errors[0]}`)
   if (!checked) return lines
   const light=checked.daylight?.review ?? []

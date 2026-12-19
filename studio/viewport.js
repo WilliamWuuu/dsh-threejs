@@ -9,10 +9,10 @@ export function endpoint(session, resource, id) {
 
 // The parent only accepts camera and selection data. Scene code runs in a
 // separate opaque origin without cookies, storage or access to the DSH DOM.
-function documentFor({assets,source}, {objects,views}) {
-  const input = JSON.stringify({assets,objects,views,source}).replaceAll('<','\\u003c')
+function documentFor({assets,source}, {objects,views,mounts}) {
+  const input = JSON.stringify({assets,objects,views,mounts:mounts ?? {},source}).replaceAll('<','\\u003c')
   return `<!doctype html><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; connect-src data: blob:; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; connect-src data: blob:; img-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">
 <style>body{margin:0}canvas{width:100vw;height:100dvh;display:block;touch-action:none}header,footer,#err{display:none}
 .studio-marker{position:fixed;transform:translate(-50%,-50%);pointer-events:none;text-align:center;min-width:22px;border:2px solid #fff;border-radius:20px;background:#086459;color:#fff;font:600 13px/22px system-ui;box-shadow:0 1px 6px #0004}</style>
 <canvas></canvas><header><h1></h1></header><footer><nav></nav></footer><pre id="err"></pre>
@@ -27,8 +27,8 @@ import(url).catch(fail)
 </script>`
 }
 
-export function createViewport(container, onChange, onStatus) {
-  let active, pending, camera, selection=[], controller, timeout
+export function createViewport(container, onChange, onStatus, onTransform) {
+  let active, pending, camera, selection=[], transformMode='none', controller, timeout
   const send = (frame, data) => frame?.element.contentWindow?.postMessage({channel,...data},'*')
   function cancel() {
     controller?.abort()
@@ -46,7 +46,7 @@ export function createViewport(container, onChange, onStatus) {
       if (data.type === 'error') return fail(String(data.message))
       if (data.type === 'loaded') {
         const same = active && active.meta.directory === pending.meta.directory
-        send(pending,{type:'restore',camera:same ? camera : null,selection:same ? selection : []})
+        send(pending,{type:'restore',camera:same ? camera : null,selection:same ? selection : [],transformMode})
       }
       if (data.type !== 'ready') return
       clearTimeout(timeout)
@@ -63,6 +63,11 @@ export function createViewport(container, onChange, onStatus) {
       if (!Array.isArray(data.selection) || data.selection.length>active.meta.objects.length) return
       selection = [...new Set(data.selection.filter(id=>active.meta.objects.includes(id)))]
       onChange({meta:active.meta,selection,selected:selection[0] ?? null})
+    }
+    if (data.type === 'transform' && typeof data.id === 'string' && data.mount) {
+      active.meta.mounts ??= {}
+      active.meta.mounts[data.id] = data.mount
+      onTransform?.({meta:active.meta,id:data.id,mount:data.mount})
     }
   }
   window.addEventListener('message',receive)
@@ -99,6 +104,10 @@ export function createViewport(container, onChange, onStatus) {
   return {
     show,
     select:ids=>send(active,{type:'select',selection:Array.isArray(ids)?ids:ids?[ids]:[]}),
+    setTransformMode:mode=>{
+      transformMode = mode === 'translate' || mode === 'rotate' ? mode : 'none'
+      send(active,{type:'transformMode',mode:transformMode})
+    },
     view:id=>send(active,{type:'view',id}),
     camera:()=>camera,
     destroy(){

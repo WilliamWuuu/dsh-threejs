@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {inspectPhysical} from '../src/physical.js'
+import {validatePlan} from '../src/plan.js'
+import {summarizeCheck} from '../src/report.js'
 
 function box(parent,name,x,y,z,w,h,d) {
   const mesh=new T.Mesh(new T.BoxGeometry(w,h,d))
@@ -139,4 +141,146 @@ test('negative box spans identify the source of inflated trim without penalizing
   assert.equal(review[0].occurrences,2)
   assert.equal(review[0].value,-.95)
   assert.deepEqual(report.issues,[])
+})
+
+test('decor roles and static parent-mounted open small props are exempted without hiding descendant physical checks',()=>{
+  const scene=new T.Scene()
+  const shelf=new T.Group()
+  shelf.name='shelf'
+  scene.add(shelf)
+  const board=box(shelf,'board',0,1,0,1.2,0.04,0.4)
+  board.userData.mountContact='base'
+
+  // Open small prop under named assembly (maxSpan <= 0.45m) overlapping board in 3D
+  const napkin=new T.Mesh(new T.CylinderGeometry(0.12,0.12,0.12,12,1,true))
+  napkin.name='napkin'
+  napkin.position.set(0,1.02,0)
+  shelf.add(napkin)
+
+  // Explicit userData.role='decor' subtree with open mesh overlapping shelf in 3D
+  const foliage=new T.Group()
+  foliage.name='foliage'
+  foliage.userData.role='decor'
+  shelf.add(foliage)
+  const leaf=new T.Mesh(new T.PlaneGeometry(0.8,0.8))
+  leaf.rotation.x=-Math.PI/4
+  leaf.position.set(0.2,1.01,0)
+  foliage.add(leaf)
+
+  // Descendant inside decor subtree with its own explicit physical declaration
+  const heavyA=box(foliage,'heavy_a',-0.3,1.2,0,0.2,0.2,0.2)
+  const heavyB=box(scene,'heavy_b',-0.3,1.2,0,0.2,0.2,0.2)
+  assert.ok(heavyA && heavyB)
+
+  const plan={
+    objects:[
+      {id:'shelf',solid:true},
+      {id:'board'},
+      {id:'heavy_a',solid:true,supportedBy:'board'},
+      {id:'heavy_b',solid:true,placementRole:'free'}
+    ]
+  }
+  const report=inspectPhysical({state:{THREE:T,scene},plan})
+  assert.equal(report.coverage.openOrUnsupported,0)
+  assert.equal(report.coverage.unresolvedPairs,0)
+  assert.ok(report.coverage.exemptedOpenDecor>=2)
+  assert.ok(!report.review.some(r=>r.kind==='internal_overlap'))
+  assert.ok(report.issues.some(i=>i.kind==='interpenetration' && i.objects.includes('heavy_a') && i.objects.includes('heavy_b')))
+
+  // Plan-level role:'decor' also exempts open props
+  const plan2={objects:[{id:'shelf',solid:true},{id:'board'},{id:'throw_cloth',role:'decor'}]}
+  const scene2=new T.Scene()
+  const shelf2=new T.Group(); shelf2.name='shelf'; scene2.add(shelf2)
+  box(shelf2,'board',0,1,0,1.2,0.04,0.4)
+  const throwCloth=new T.Mesh(new T.PlaneGeometry(1.0,0.8))
+  throwCloth.name='throw_cloth'
+  throwCloth.rotation.x=-Math.PI/4
+  throwCloth.position.set(0,1.01,0)
+  shelf2.add(throwCloth)
+  const r2=inspectPhysical({state:{THREE:T,scene:scene2},plan:plan2})
+  assert.equal(r2.coverage.openOrUnsupported,0)
+  assert.equal(r2.coverage.unresolvedPairs,0)
+  assert.ok(r2.coverage.exemptedOpenDecor>=1)
+})
+
+test('validatePlan accepts additive zones, role, tier, and cutaway while rejecting invalid references',()=>{
+  const base={
+    mode:'procedural',sceneType:'interior',room:[5,3,5],
+    views:[{id:'main',eye:[2,1.5,2],target:[0,0.8,0]}],
+    zones:[{id:'work_zone',role:'study',label:'Study',bounds:[-2,-2,2,0],center:[0,-1],radius:1.5,objects:['desk']}],
+    cutaway:{enabled:true,walls:['-x','+z'],style:'2-wall',curbHeight:0.12,ceiling:false},
+    objects:[
+      {id:'floor',placementRole:'foundation',tier:1},
+      {id:'desk',solid:true,mount:{on:'floor'},tier:'anchor',zone:'work_zone'},
+      {id:'vase',role:'decor',tier:4,zone:'work_zone'}
+    ],
+    route:[]
+  }
+  assert.doesNotThrow(()=>validatePlan(base))
+  assert.doesNotThrow(()=>validatePlan({...base,cutaway:true}))
+  assert.throws(()=>validatePlan({...base,objects:[...base.objects,{id:'chair',tier:5}]}),/tier/)
+  assert.throws(()=>validatePlan({...base,objects:[...base.objects,{id:'chair',zone:'missing_zone'}]}),/unknown zone/)
+  assert.throws(()=>validatePlan({...base,zones:[{id:'z1',bounds:[2,0,1,2]}]}),/bounds/)
+  assert.throws(()=>validatePlan({...base,cutaway:{walls:['+x','+x']}}),/cutaway\.walls/)
+  assert.throws(()=>validatePlan({...base,cutaway:{style:'bad'}}),/cutaway\.style/)
+})
+
+test('inspect separates physicalStatus from aestheticScore/stagingReview and omits check fields on beauty preview',async()=>{
+  const {starterFiles,projectSnapshot}=await import('../src/project.js')
+  const {inspect}=await import('../src/browser.js')
+  const files=await starterFiles('procedural','interior')
+  files.delete('scene-brief.json')
+  const plan=JSON.parse(files.get('scene-plan.json'))
+  plan.views=plan.views.slice(0,1)
+  files.set('scene-plan.json',JSON.stringify(plan))
+  // Replace windowLight with a raw daylight DirectionalLight (no fill bounce) + malformed art-direction.json
+  // and add an open decor prop to verify physicalStatus==='passed' with non-empty stagingReview.
+  files.set('scene.js',files.get('scene.js')
+    .replace('windowLight(scene,{center:new T.Vector3(0,(sill+lintel)/2,back+thickness/2),width:opening,height:lintel-sill})',`
+      const sun=new T.DirectionalLight('#fff2dc',2.4)
+      sun.userData.lightRole='daylight'
+      sun.castShadow=true
+      sun.position.set(0,5,-7)
+      sun.target.position.set(0,0,0)
+      Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:0.2,far:24})
+      scene.add(sun,sun.target)
+      const decorSheet=new T.Mesh(new T.PlaneGeometry(0.9,0.9),new T.MeshStandardMaterial({color:'#88a',side:T.DoubleSide}))
+      decorSheet.name='decor_sheet'
+      decorSheet.userData.role='decor'
+      decorSheet.rotation.x=-Math.PI/2
+      decorSheet.position.set(1.5,0.75,-2.4)
+      scene.add(decorSheet)
+    `))
+  files.set('art-direction.json','{invalid')
+
+  const snap=projectSnapshot(new Map([...files].map(([k,v])=>[k,Buffer.from(v)])))
+  const checked=await inspect({...snap,preview:false,config:{executablePath:process.env.CHROME_PATH}})
+  assert.deepEqual(checked.errors,[])
+  assert.equal(checked.physicalStatus,'passed',JSON.stringify(checked.summary))
+  assert.equal(checked.status,'passed')
+  assert.equal(checked.ok,true)
+  assert.ok(checked.stagingReview.length>=2,JSON.stringify(checked.stagingReview))
+  assert.ok(checked.stagingReview.some(r=>r.kind==='missing_bounce_fill' && r.category==='lighting'))
+  assert.ok(checked.stagingReview.some(r=>r.kind==='art_direction_invalid' && r.category==='palette'))
+  assert.equal(checked.aestheticScore,93)
+  assert.equal(checked.checked.aesthetic.score,93)
+  assert.equal(checked.checked.quality,undefined)
+  assert.equal(checked.checked.views.length,1)
+  assert.equal(checked.summary[0],'Scene check: passed')
+  assert.ok(checked.summary.includes('Physical status: passed'))
+  assert.ok(checked.summary.some(line=>line.startsWith('Aesthetic score: 93/100')))
+
+  const beauty=await inspect({...snap,preview:true,previewPass:'beauty',config:{executablePath:process.env.CHROME_PATH}})
+  assert.equal(beauty.ok,true)
+  assert.equal(beauty.physicalStatus,undefined)
+  assert.equal(beauty.aestheticScore,undefined)
+  assert.equal(beauty.stagingReview,undefined)
+  assert.equal(beauty.status,undefined)
+  assert.equal(beauty.summary,undefined)
+
+  const summaryOnly=summarizeCheck({status:'unverified',physicalStatus:'unverified',aestheticScore:85,
+    stagingReview:[{message:'Check lighting balance'}]})
+  assert.equal(summaryOnly[0],'Scene check: unverified')
+  assert.equal(summaryOnly[1],'Physical status: unverified')
+  assert.match(summaryOnly[2],/^Aesthetic score: 85\/100/)
 })

@@ -1,6 +1,7 @@
 export const studioPath = '/threejs-studio'
 export const channel = 'dsh-threejs:studio'
 export const versionLimit = 24
+export const defaultFov = 45
 
 export function validCamera(value) {
   const vector = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)

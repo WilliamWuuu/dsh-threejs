@@ -1,5 +1,8 @@
 export const modes = ['procedural', 'assets']
 export const sceneTypes = ['general', 'interior', 'bedroom', 'landscape']
+const tiers = [1, 2, 3, 4, 'hero', 'anchor', 'secondary', 'accent', 'decor']
+const cutawayStyles = ['2-wall', 'diorama', 'open']
+const wallSides = ['+x', '-x', '+z', '-z']
 
 // The plan is shared by the viewer and the inspector. Reject ambiguous IDs early
 // so that a reported measurement always points back to exactly one declaration.
@@ -25,6 +28,32 @@ export function validatePlan(plan) {
   for (const v of plan.views) {
     if (v.fov !== undefined && (!Number.isFinite(v.fov) || v.fov <= 0 || v.fov >= 180)) fail('invalid vertical fov for '+v.id)
     if (!vector(v.eye, 3) || !vector(v.target, 3) || v.eye.every((n, i) => n === v.target[i])) fail('invalid camera ' + v.id)
+  }
+  let zones
+  if (plan.zones !== undefined) {
+    if (!Array.isArray(plan.zones) || plan.zones.length > 32) fail('zones must be an array of at most 32 entries')
+    zones = ids(plan.zones, 'zones')
+    for (const z of plan.zones) {
+      if (z.role !== undefined && (typeof z.role !== 'string' || !z.role.trim() || z.role.length > 64)) fail('invalid role on zone ' + z.id)
+      if (z.label !== undefined && (typeof z.label !== 'string' || !z.label.trim() || z.label.length > 128)) fail('invalid label on zone ' + z.id)
+      if (z.bounds !== undefined && (!vector(z.bounds, 4) || z.bounds[0] >= z.bounds[2] || z.bounds[1] >= z.bounds[3])) fail('zone ' + z.id + ' bounds must be [minX,minZ,maxX,maxZ] with minX < maxX and minZ < maxZ')
+      if (z.center !== undefined && !vector(z.center, 2)) fail('invalid center on zone ' + z.id)
+      if (z.radius !== undefined && (!Number.isFinite(z.radius) || z.radius <= 0)) fail('invalid radius on zone ' + z.id)
+      if (z.objects !== undefined && (!Array.isArray(z.objects) || z.objects.length > 64 || !z.objects.every(id))) fail('invalid objects list on zone ' + z.id)
+    }
+  }
+  if (plan.cutaway !== undefined) {
+    const c = plan.cutaway
+    if (typeof c !== 'boolean') {
+      if (!c || typeof c !== 'object' || Array.isArray(c)) fail('cutaway must be a boolean or object')
+      if (c.enabled !== undefined && typeof c.enabled !== 'boolean') fail('cutaway.enabled must be boolean')
+      if (c.walls !== undefined && (!Array.isArray(c.walls) || c.walls.length > 4 || !c.walls.every(w => wallSides.includes(w)) || new Set(c.walls).size !== c.walls.length)) {
+        fail('cutaway.walls must be unique entries from +x, -x, +z, -z')
+      }
+      if (c.style !== undefined && !cutawayStyles.includes(c.style)) fail('invalid cutaway.style')
+      if (c.curbHeight !== undefined && (!Number.isFinite(c.curbHeight) || c.curbHeight < 0)) fail('cutaway.curbHeight must be a nonnegative number')
+      if (c.ceiling !== undefined && typeof c.ceiling !== 'boolean') fail('cutaway.ceiling must be boolean')
+    }
   }
   const objects = ids(plan.objects, 'objects')
   const faces = ['top','bottom','front','back','left','right']
@@ -54,6 +83,12 @@ export function validatePlan(plan) {
     if (obj.supportedBy !== undefined && (!objects.has(obj.supportedBy) || obj.supportedBy === obj.id)) fail('invalid support for ' + obj.id)
     if (obj.solid !== undefined && typeof obj.solid !== 'boolean') fail('solid must be boolean on ' + obj.id)
     if (obj.grounded !== undefined && typeof obj.grounded !== 'boolean') fail('grounded must be boolean on ' + obj.id)
+    if (obj.role !== undefined && (typeof obj.role !== 'string' || !obj.role.trim() || obj.role.length > 64)) fail('invalid role on ' + obj.id)
+    if (obj.tier !== undefined && !tiers.includes(obj.tier)) fail('invalid tier on ' + obj.id)
+    if (obj.zone !== undefined) {
+      if (!id(obj.zone)) fail('invalid zone on ' + obj.id)
+      if (zones && !zones.has(obj.zone)) fail('unknown zone ' + obj.zone + ' on ' + obj.id)
+    }
   }
   if (plan.bedroom !== undefined) {
     const b = plan.bedroom, e = b?.entrance

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {createMounting} from '../examples/bedroom/mounts.js'
+import {defaultFovForView} from '../examples/bedroom/viewer.js'
 import {createKit} from '../examples/bedroom/kit.js'
 import {buildDocument} from '../src/document.js'
 import {inspect} from '../src/browser.js'
@@ -108,4 +109,87 @@ test('the complete indoor starter places the table before the lamp independent o
   const report=await inspect({files,plan,preview:false})
   assert.equal(report.status,'passed',JSON.stringify(report))
   assert.equal(report.checked.placements.measurements.length,6)
+})
+
+test('mounts.js exempts decor subtrees while still checking descendants with physical declarations',()=>{
+  const scene=new T.Scene()
+  const floor=mesh('floor',new T.BoxGeometry(4,0.2,4))
+  const decorGroup=new T.Group()
+  decorGroup.name='decor_cluster'
+  decorGroup.userData.role='decor'
+  const anonSoft=mesh('',new T.PlaneGeometry(0.3,0.3))
+  anonSoft.userData.softFurnishing=true
+  const nestedUnnamed=mesh('',new T.PlaneGeometry(0.5,0.5))
+  decorGroup.add(nestedUnnamed)
+  const solidChild=mesh('solid_child',new T.BoxGeometry(0.2,0.2,0.2))
+  decorGroup.add(solidChild)
+  const legacyUnmounted=mesh('legacy_chair',new T.BoxGeometry(0.5,0.5,0.5))
+  scene.add(floor,decorGroup,anonSoft,legacyUnmounted)
+
+  const plan={
+    objects:[
+      {id:'floor',placementRole:'foundation'},
+      {id:'solid_child',solid:true}
+    ]
+  }
+  const result=createMounting(T).inspect(scene,plan)
+  assert.equal(result.anonymous,0)
+  assert.ok(result.exempt.some(e=>e.object==='decor_cluster' && e.role==='decor'))
+  assert.ok(result.exempt.some(e=>e.role==='decor' && e.object==='PlaneGeometry'))
+  assert.ok(result.unverified.some(u=>u.object==='solid_child' && u.reason==='no_relation'))
+  assert.ok(result.unverified.some(u=>u.object==='legacy_chair' && u.reason==='no_relation'))
+  assert.ok(!result.unverified.some(u=>u.object==='decor_cluster'))
+})
+
+test('defaultFovForView resolves scene/shot defaults and honors explicit view.fov overrides',()=>{
+  assert.equal(defaultFovForView({sceneType:'interior'},{id:'main',eye:[0,1.5,4],target:[0,1,0],fov:58}),58)
+  assert.equal(defaultFovForView({sceneType:'interior'},{id:'main',eye:[0,1.5,4],target:[0,1,0]}),45)
+  assert.equal(defaultFovForView({sceneType:'bedroom'},{id:'overview',eye:[0,1.5,4],target:[0,1,0],shot:'wide'}),48)
+  assert.equal(defaultFovForView({sceneType:'interior'},{id:'desk',eye:[0,1.2,2.5],target:[0,0.8,0]}),40)
+  assert.equal(defaultFovForView({sceneType:'interior'},{id:'main',eye:[0,1.2,1.5],target:[0,0.8,0]}),40)
+  assert.equal(defaultFovForView({sceneType:'cutaway' in {} ? 'interior' : 'interior',cutaway:true},{id:'main',eye:[4,4,4],target:[0,0,0]}),40)
+  assert.equal(defaultFovForView({sceneType:'interior',cutaway:{enabled:true}},{id:'detail',eye:[2,2,2],target:[0,0,0]}),38)
+  assert.equal(defaultFovForView({sceneType:'interior',cutaway:{enabled:false}},{id:'main',eye:[4,4,4],target:[0,0,0]}),45)
+  assert.equal(defaultFovForView({sceneType:'landscape'},{id:'vista',eye:[0,5,15],target:[0,0,0]}),50)
+  assert.equal(defaultFovForView({sceneType:'landscape'},{id:'detail',eye:[0,1,2],target:[0,0,0]}),42)
+  assert.equal(defaultFovForView({sceneType:'landscape'},{id:'detail',eye:[0,3,6],target:[0,0,0]}),50)
+  assert.equal(defaultFovForView({sceneType:'general'},{id:'hero',eye:[0,1,3],target:[0,0,0]}),45)
+  assert.equal(defaultFovForView({},{id:'close',eye:[0,1,3],target:[0,0,0]}),40)
+})
+
+test('viewer generates neutral PMREM environment fallback when unset and honors default FOV + decor exemptions in Playwright',async()=>{
+  const sceneSrc=`export function buildScene({THREE:T,scene}) {
+    const floor=new T.Mesh(new T.BoxGeometry(5,0.2,5),new T.MeshStandardMaterial({color:'#8a7a66'}))
+    floor.name='floor'; floor.position.y=-0.1
+    const box=new T.Mesh(new T.BoxGeometry(0.6,0.6,0.6),new T.MeshStandardMaterial({metalness:0.9,roughness:0.2}))
+    box.name='metal_box'; box.position.set(0,0.3,0)
+    const decor=new T.Mesh(new T.CylinderGeometry(0.25,0.25,0.2,12,1,true),new T.MeshStandardMaterial({side:T.DoubleSide}))
+    decor.name='decor_mat'; decor.userData.role='decor'; decor.position.set(0,0.08,0)
+    const light=new T.DirectionalLight('#ffffff',1.5); light.position.set(2,4,2)
+    scene.add(floor,box,decor,light)
+  }`
+  const plan={
+    mode:'procedural',sceneType:'interior',room:[5,3,5],ground:{surfaces:['floor']},route:[],
+    objects:[
+      {id:'floor',placementRole:'foundation'},
+      {id:'metal_box',mount:{on:'floor',at:[0,0]}}
+    ],
+    views:[
+      {id:'main',eye:[2,1.6,3],target:[0,0.4,0]},
+      {id:'custom',eye:[2,1.6,3],target:[0,0.4,0],fov:55}
+    ]
+  }
+  const doc=await buildDocument(plan,sceneSrc)
+  const report=await inspect({...doc,plan,preview:true,previewPass:'review',config:{executablePath:process.env.CHROME_PATH}})
+  assert.deepEqual(report.errors,[])
+  assert.equal(report.physicalStatus,'passed',JSON.stringify(report.summary))
+  assert.equal(report.status,'passed')
+  assert.equal(report.checked.physical.lighting.environment,true)
+  assert.equal(report.checked.physical.coverage.unresolvedPairs,0)
+  assert.ok(report.checked.physical.coverage.exemptedOpenDecor>=1)
+  assert.ok(report.checked.placements.exempt.some(e=>e.object==='decor_mat' && e.role==='decor'))
+  const mainShot=report.shots.find(s=>s.id==='main' && s.pass==='beauty')
+  const customShot=report.shots.find(s=>s.id==='custom' && s.pass==='beauty')
+  assert.equal(mainShot.fov,45)
+  assert.equal(customShot.fov,55)
 })

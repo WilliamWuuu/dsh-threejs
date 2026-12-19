@@ -12,24 +12,105 @@ export function createKit(cup) {
     mesh.castShadow = mesh.receiveShadow = true
     return mesh
   }
-  function wood(color) {
-    const c = document.createElement('canvas')
-    c.width = 256
-    c.height = 128
-    const g = c.getContext('2d')
-    g.fillStyle = color
-    g.fillRect(0, 0, c.width, c.height)
-    for (let i = 0; i < 150; i++) {
-      const y = (i * 73.7) % 128
-      g.strokeStyle = i % 4 ? 'rgba(48,24,13,.10)' : 'rgba(255,228,190,.24)'
-      g.beginPath()
-      g.moveTo(0, y)
-      g.bezierCurveTo(86, y + 9 * Math.sin(i), 140, y - 4, 256, y)
-      g.stroke()
+  function wood(color, options = {}) {
+    const {
+      roughness = 0.64,
+      bumpScale = 0.0018,
+      grainScale = 1,
+      knotDensity = 0.35,
+      poreStrength = 0.25,
+      repeat = [1, 1],
+      seed = 1
+    } = options
+    const width = 512, height = 256
+    const albedo = new Uint8Array(width * height * 4)
+    const roughData = new Uint8Array(width * height * 4)
+    const bumpData = new Uint8Array(width * height * 4)
+    const srgb = new T.Color(color).convertLinearToSRGB()
+    const baseR = srgb.r * 255, baseG = srgb.g * 255, baseB = srgb.b * 255
+
+    const hash2 = (ix, iy) => {
+      const h = Math.sin(ix * 127.1 + iy * 311.7 + seed * 74.7) * 43758.5453123
+      return h - Math.floor(h)
     }
-    const map = new T.CanvasTexture(c)
-    map.colorSpace = T.SRGBColorSpace
-    return new T.MeshStandardMaterial({ map, roughness: 0.64 })
+    const smoothNoise = (x, y) => {
+      const ix = Math.floor(x), iy = Math.floor(y)
+      const fx = x - ix, fy = y - iy
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy)
+      const a = hash2(ix, iy), b = hash2(ix + 1, iy)
+      const c = hash2(ix, iy + 1), d = hash2(ix + 1, iy + 1)
+      return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy
+    }
+    const fbm = (x, y) => (
+      0.55 * smoothNoise(x, y) +
+      0.30 * smoothNoise(x * 2.03 + 11.3, y * 2.07 + 7.1) +
+      0.15 * smoothNoise(x * 4.11 + 23.7, y * 4.17 + 19.3)
+    )
+
+    const kx = 0.32 + (hash2(seed, 3) - 0.5) * 0.28
+    const ky = 0.52 + (hash2(seed, 9) - 0.5) * 0.30
+
+    for (let y = 0; y < height; y++) {
+      const v = y / height
+      for (let x = 0; x < width; x++) {
+        const u = x / width
+        // Periodic horizontal wave + multi-octave fBm for cathedral wood grain.
+        const angle = u * Math.PI * 2
+        const wave = 0.24 * Math.sin(angle + seed) + 0.11 * Math.sin(2 * angle - seed * 0.7)
+        const n = fbm(u * 4 * grainScale + Math.cos(angle) * 0.25, v * 12 * grainScale)
+        let knot = 0
+        if (knotDensity > 0) {
+          const dx = Math.min(Math.abs(u - kx), 1 - Math.abs(u - kx)) * 1.4
+          const dy = (v - ky) * 3.8
+          const dist = Math.hypot(dx, dy)
+          knot = knotDensity * Math.exp(-dist * dist * 16) * 2.2
+        }
+        const ringPhase = (v * 11 * grainScale + wave + (n - 0.5) * 1.8 + knot) * Math.PI * 2
+        const ring = 0.5 + 0.34 * Math.sin(ringPhase) + 0.12 * Math.sin(ringPhase * 2.0 + 0.6) + 0.04 * Math.sin(ringPhase * 4.0)
+        const finePore = smoothNoise(u * 24 * grainScale, v * 190 * grainScale)
+        const streak = smoothNoise(u * 8 * grainScale, v * 64 * grainScale)
+        const poreDip = finePore < 0.22 ? (0.22 - finePore) * 3.2 * poreStrength : 0
+
+        const tone = 0.84 + ring * 0.26 + (streak - 0.5) * 0.08 - poreDip * 0.22
+        const warmShift = (ring - 0.5) * 14
+        const i = (y * width + x) * 4
+        albedo[i] = Math.max(0, Math.min(255, Math.round(baseR * tone + warmShift)))
+        albedo[i + 1] = Math.max(0, Math.min(255, Math.round(baseG * tone + warmShift * 0.45)))
+        albedo[i + 2] = Math.max(0, Math.min(255, Math.round(baseB * tone - warmShift * 0.2)))
+        albedo[i + 3] = 255
+
+        const relief = Math.max(0, Math.min(1, 0.35 + ring * 0.45 + (streak - 0.5) * 0.12 - poreDip * 0.55))
+        const bumpByte = Math.round(relief * 255)
+        bumpData[i] = bumpByte
+        bumpData[i + 1] = bumpByte
+        bumpData[i + 2] = bumpByte
+        bumpData[i + 3] = 255
+
+        const roughFactor = Math.max(0.68, Math.min(1.0, 0.94 - ring * 0.16 + poreDip * 0.24))
+        const roughByte = Math.round(roughFactor * 255)
+        roughData[i] = roughByte
+        roughData[i + 1] = roughByte
+        roughData[i + 2] = roughByte
+        roughData[i + 3] = 255
+      }
+    }
+
+    const makeTex = (bytes, colorSpace) => {
+      const tex = new T.DataTexture(bytes, width, height, T.RGBAFormat)
+      tex.colorSpace = colorSpace
+      tex.wrapS = tex.wrapT = T.RepeatWrapping
+      tex.repeat.set(...repeat)
+      tex.magFilter = T.LinearFilter
+      tex.minFilter = T.LinearMipmapLinearFilter
+      tex.generateMipmaps = true
+      tex.needsUpdate = true
+      return tex
+    }
+
+    const map = makeTex(albedo, T.SRGBColorSpace)
+    const roughnessMap = makeTex(roughData, T.NoColorSpace)
+    const bumpMap = makeTex(bumpData, T.NoColorSpace)
+    return new T.MeshStandardMaterial({ map, roughnessMap, roughness, bumpMap, bumpScale })
   }
   function asset(id) {
     if (id !== 'cup' || !cup) throw new Error('Asset unavailable in this mode: ' + id)

@@ -88,8 +88,11 @@ export function inspectBrief({brief,plan,measurements,aliases}) {
       const center=local.getCenter(new T.Vector3()).applyMatrix4(root.matrixWorld)
       const size=local.getSize(new T.Vector3()).multiply(new T.Vector3().setFromMatrixScale(root.matrixWorld))
       const front=new T.Vector3(0,0,1).transformDirection(root.matrixWorld)
+      const fixZero=n=>n===0?0:n
       shapes.set(id,{id,min:result.min.toArray(),max:result.max.toArray(),center:[center.x,center.z],
-        front:[front.x,front.z],half:[size.x/2,size.z/2],meshes,plainBoxes})
+        front:[front.x,front.z],half:[size.x/2,size.z/2],meshes,plainBoxes,
+        elevation:fixZero(+result.min.y.toFixed(4)),
+        yawDeg:fixZero(+T.MathUtils.radToDeg(Math.atan2(front.x,front.z)).toFixed(1))})
     }
     bounds.set(id,result)
     return result
@@ -169,7 +172,7 @@ export function inspectBrief({brief,plan,measurements,aliases}) {
   const roles=new Map()
   for (const [id,node] of named) {
     const row=rows.get(id)
-    const role=[node.userData.sceneRole,row?.labelZh,row?.labelEn,row?.label,id].map(roleOf).find(Boolean)
+    const role=[node.userData.sceneRole,row?.role,row?.labelZh,row?.labelEn,row?.label,id].map(roleOf).find(Boolean)
     if (role) roles.set(id,role)
   }
   for (const [id,node] of named) {
@@ -181,7 +184,8 @@ export function inspectBrief({brief,plan,measurements,aliases}) {
     for (let p=node.parent; role && p; p=p.parent) if (roles.get(p.name)===role) nested=true
     if (nested || box(id).isEmpty()) continue
     if (inventory.length>=512) { review.push({kind:'semantic_inventory_limit'}); break }
-    inventory.push({...shapes.get(id),role,floor:!!(row?.grounded || floors.has(row?.mount?.on ?? row?.supportedBy))})
+    inventory.push({...shapes.get(id),role,floor:!!(row?.grounded || floors.has(row?.mount?.on ?? row?.supportedBy)),
+      tier:row?.tier ?? null,zone:row?.zone ?? null})
   }
   return {issues,review,objects,...(endpoint && {endpoint}),inventory}
 }

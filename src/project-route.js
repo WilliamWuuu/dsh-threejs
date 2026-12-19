@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 const threeBuild = path.dirname(fileURLToPath(import.meta.resolve('three')))
 const addons = path.resolve(threeBuild,'../examples/jsm')
 const types = {
-  '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.json':'application/json',
+  '.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.wasm':'application/wasm', '.json':'application/json',
   '.css':'text/css', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg',
   '.webp':'image/webp', '.svg':'image/svg+xml', '.gltf':'model/gltf+json', '.glb':'model/gltf-binary'
 }
@@ -30,7 +30,7 @@ export function projectRoute(files,origin,traceParts=false) {
     } else if (name.startsWith('__three/')) {
       const [,location,...parts] = name.split('/')
       const base = {build:threeBuild,addons}[location]
-      if (typeof base !== 'string' || !name.endsWith('.js')) return route.abort()
+      if (typeof base !== 'string' || (!name.endsWith('.js') && !name.endsWith('.wasm'))) return route.abort()
       try { body = await readFile(path.join(base,...parts)) }
       catch { return route.fulfill({status:404,body:'Module not found'}) }
     } else {
@@ -45,7 +45,7 @@ export function projectRoute(files,origin,traceParts=false) {
       }
     }
     const headers = name === 'index.html' ? {
-      'Content-Security-Policy': "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'"
+      'Content-Security-Policy': "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'"
     } : {}
     return route.fulfill({contentType,headers,body})
   }
