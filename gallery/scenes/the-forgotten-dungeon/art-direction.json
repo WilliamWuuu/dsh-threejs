@@ -1,0 +1,97 @@
+{
+  "style": "custom",
+  "rendering": "stylized",
+  "source": "request",
+  "concept": "Collectible tabletop miniature dungeon diorama with chunky beveled stylized-realistic forms, warm inhabited camp, amber forge, cold damp prison, violet candlelit library, teal living river and regal treasure hall with glowing arcane portal. Open-top cutaway with sculpted rock base, miniature vignette storytelling.",
+  "focalPoint": "Raised octagonal treasure hall and rune-ring portal at front-right; warm camp anchors the opposite corner and cool teal river cuts between.",
+  "composition": "Asymmetric six-zone plan on a 28×24 m rock plinth seen from an elevated isometric orthographic view: camp front-left, armory back-left, prison back-center, library center-front, river north-south channel right of center spanned by a mechanical drawbridge, treasure hall east. Ranges of terrace heights. Lower camera-facing walls preserve room visibility.",
+  "lighting": "Deep blue-gray void backdrop, soft cool ambient, warm firelight at camp, amber torches/practical lights in armory, cold blue prison glow, violet library crystals and candles, teal water caustic glow, golden treasure hall with purple-blue portal energy. One soft key directional; only fire and portal use limited local lights; emissive materials and bloom support small sources.",
+  "preserve": [
+    "六区布局与七机位",
+    "所有机关必须真实三维运动",
+    "整体可完整重置"
+  ],
+  "zones": [
+    {
+      "id": "camp",
+      "purpose": "入口处温暖的驻营区，讲述刚刚离开的故事",
+      "focal": "篝火铁锅与铺开的地图",
+      "objects": [
+        "camp"
+      ]
+    },
+    {
+      "id": "armory",
+      "purpose": "制作与陈列武器盔甲的石室",
+      "focal": "盔甲与武器架",
+      "objects": [
+        "armory"
+      ]
+    },
+    {
+      "id": "prison",
+      "purpose": "冷蓝积水的废弃牢房与隐藏金钥匙",
+      "focal": "三间牢门与滑墙",
+      "objects": [
+        "prison"
+      ]
+    },
+    {
+      "id": "library",
+      "purpose": "紫光与烛光下的知识圣所",
+      "focal": "中央魔法书和红色机关书",
+      "objects": [
+        "library"
+      ]
+    },
+    {
+      "id": "river",
+      "purpose": "分隔两岸的下沉水道和机械吊桥",
+      "focal": "吊桥与齿轮绞盘",
+      "objects": [
+        "river",
+        "drawbridge"
+      ]
+    },
+    {
+      "id": "treasure",
+      "purpose": "仪式感宝藏大厅和传送门终局",
+      "focal": "主宝箱、守护者与环形传送门",
+      "objects": [
+        "treasure_hall",
+        "portal"
+      ]
+    }
+  ],
+  "hierarchy": {
+    "tier1": [
+      "foundation",
+      "treasure_hall",
+      "portal"
+    ],
+    "tier2": [
+      "camp",
+      "armory",
+      "prison",
+      "library",
+      "river",
+      "drawbridge",
+      "treasure_gate"
+    ],
+    "tier3": [
+      "hero_chest",
+      "secret_book",
+      "golden_key"
+    ],
+    "tier4": []
+  },
+  "palette": {
+    "dominant": "slate blue-gray stone",
+    "secondary": "warm timber brown and aged brass",
+    "accent": "violet cyan ember orange gold teal",
+    "wood": "oak walnut driftwood",
+    "metal": "aged iron brass steel gold",
+    "luminanceContrast": "high",
+    "temperature": "mixed"
+  }
+}

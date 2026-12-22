@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DSH Three.js · 交互作品馆</title>
+<meta name="description" content="用 DeepSeek Harness 和 dsh-threejs 创作的三个交互世界。探索雨夜街区、天空遗迹与地下城，查看创作提示词摘要并下载 Three.js 工程。">
+<link rel="icon" href="./mark.svg"><link rel="stylesheet" href="./style.css">
+<link rel="preload" href="./fonts/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
+</head>
+<body class="home">
+<div id="backdrops" aria-hidden="true"></div><canvas id="weather" aria-hidden="true"></canvas>
+<header>
+  <div class="brand"><img src="./mark.svg" alt="">DSH Three.js <span data-zh="作品馆" data-en="Gallery"></span></div>
+  <nav><button id="lang"></button><a href="https://github.com/WilliamWuuu/dsh-threejs" class="git" aria-label="GitHub" target="_blank" rel="noopener"><i data-icon="git"></i><span>GitHub</span><i data-icon="out"></i></a></nav>
+</header>
+<main>
+  <div class="feature" aria-live="polite">
+    <div class="meta"><b></b><span id="meta"></span></div>
+    <h1></h1>
+    <p id="desc"></p>
+  </div>
+  <div class="actions"><a id="enter" class="primary"><span data-zh="进入世界" data-en="Enter world"></span><i data-icon="arrow"></i></a>
+  <button class="brief"><i data-icon="code"></i><span data-zh="查看提示词" data-en="View prompt"></span></button></div>
+</main>
+<footer>
+  <div class="selection"><div id="strip"></div></div>
+  <div class="steps"><span class="count"><strong id="current"></strong> / 03</span>
+    <button id="prev" data-zh="上一个作品" data-en="Previous world"><i data-icon="back"></i></button>
+    <button id="next" data-zh="下一个作品" data-en="Next world"><i data-icon="arrow"></i></button>
+  </div>
+</footer>
+<script type="module" src="./app.mjs"></script>
+</body></html>

@@ -1,0 +1,103 @@
+{
+  "style": "custom",
+  "rendering": "realistic",
+  "source": "request",
+  "concept": "雨夜赛博朋克旧城街区：冷蓝紫高密度垂直都市中，一家琥珀暖光的深夜拉面店成为情绪锚点；电影感、克制曝光、高细节与强空间纵深。",
+  "focalPoint": "拉面店暖光外溢的半开放门面与其在湿润路面上的倒影",
+  "composition": "斜向街道透视线：前景积水与售货机、中景左侧拉面店与横跨街道的高架轨道、远景雾中巨型楼群与全息广告；街道略折并通向 T 字路口。",
+  "lighting": "凌晨 2:17 深蓝黑雨夜；冷青环境光与霓虹局部染色，拉面店为高对比琥珀暖光，适度体积雾与薄雾、克制 Bloom。",
+  "zones": [
+    {
+      "id": "foreground",
+      "purpose": "引导视线的湿路面、积水、路障、售货机与近景电缆",
+      "focal": "中央前景积水倒影",
+      "objects": [
+        "wet_road",
+        "puddle_plaza",
+        "vending_machine",
+        "street_furniture"
+      ]
+    },
+    {
+      "id": "ramen",
+      "purpose": "情绪锚点：可看透的深夜拉面店",
+      "focal": "暖色吧台与门帘",
+      "objects": [
+        "ramen_shop",
+        "ramen_interior",
+        "ramen_sign",
+        "steam"
+      ]
+    },
+    {
+      "id": "street_mid",
+      "purpose": "精品街区中段：便利店、维修铺、巷道、管道、消防梯",
+      "focal": "层叠店招与二层立面",
+      "objects": [
+        "convenience_store",
+        "repair_shop",
+        "alley_structures",
+        "left_row_upper"
+      ]
+    },
+    {
+      "id": "transit",
+      "purpose": "空中交通与垂直秩序",
+      "focal": "高架磁悬浮轨道与周期列车",
+      "objects": [
+        "maglev_track",
+        "maglev_train",
+        "pedestrian_bridge"
+      ]
+    },
+    {
+      "id": "skyline",
+      "purpose": "远景巨型楼群、全息广告与空中交通",
+      "focal": "雾中全息巨像",
+      "objects": [
+        "skyline_towers",
+        "holo_ad",
+        "sky_traffic"
+      ]
+    }
+  ],
+  "hierarchy": {
+    "tier1": [
+      "wet_road",
+      "ramen_shop",
+      "left_row_upper",
+      "right_row",
+      "skyline_towers"
+    ],
+    "tier2": [
+      "maglev_track",
+      "convenience_store",
+      "repair_shop",
+      "pedestrian_bridge",
+      "alley_structures"
+    ],
+    "tier3": [
+      "ramen_interior",
+      "ramen_sign",
+      "holo_ad",
+      "vending_machine",
+      "street_furniture"
+    ],
+    "tier4": [
+      "neon_blade_signs",
+      "utility_details",
+      "cables",
+      "bottles_and_menus",
+      "puddle_plaza"
+    ]
+  },
+  "palette": {
+    "dominant": "深海蓝黑",
+    "secondary": "暗紫与冷青",
+    "accent": "品红、霓虹红、蓝绿与琥珀橙",
+    "wood": "老旧深棕木与深色杉木",
+    "metal": "湿润发黑钢、氧化铁与拉丝铝",
+    "luminanceContrast": "high",
+    "temperature": "mixed"
+  }
+}

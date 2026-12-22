@@ -1,0 +1,366 @@
+{
+  "title": "Neon District 2099",
+  "sceneType": "general",
+  "mode": "procedural",
+  "room": [
+    46,
+    118,
+    94
+  ],
+  "views": [
+    {
+      "id": "hero",
+      "label": "Hero View",
+      "labelEn": "Hero View",
+      "labelZh": "主视角",
+      "eye": [
+        3.15,
+        2.8,
+        11.9
+      ],
+      "target": [
+        -2.4,
+        4.3,
+        -9.8
+      ],
+      "fov": 54,
+      "shot": "wide",
+      "exposure": "low-key",
+      "locked": true
+    },
+    {
+      "id": "street_level",
+      "label": "Street Level",
+      "labelEn": "Street Level",
+      "labelZh": "街心低机位",
+      "eye": [
+        0.9,
+        1.42,
+        11.4
+      ],
+      "target": [
+        -0.6,
+        3.0,
+        -14.0
+      ],
+      "fov": 58,
+      "shot": "wide",
+      "exposure": "low-key",
+      "locked": true
+    },
+    {
+      "id": "ramen_shop",
+      "label": "Ramen Shop",
+      "labelEn": "Ramen Shop",
+      "labelZh": "深夜拉面店",
+      "eye": [
+        0.9,
+        1.72,
+        -0.6
+      ],
+      "target": [
+        -4.65,
+        2.46,
+        -3.05
+      ],
+      "fov": 47,
+      "shot": "detail",
+      "exposure": "normal",
+      "locked": true
+    },
+    {
+      "id": "skyline",
+      "label": "Skyline",
+      "labelEn": "Skyline",
+      "labelZh": "高空俯瞰",
+      "eye": [
+        1.4,
+        16.5,
+        21.0
+      ],
+      "target": [
+        -0.7,
+        4.2,
+        -13.0
+      ],
+      "fov": 58,
+      "shot": "wide",
+      "exposure": "low-key",
+      "locked": true
+    },
+    {
+      "id": "vertical_city",
+      "label": "Vertical City",
+      "labelEn": "Vertical City",
+      "labelZh": "垂直都市",
+      "eye": [
+        0.9,
+        1.0,
+        2.8
+      ],
+      "target": [
+        -2.6,
+        29.5,
+        -32.0
+      ],
+      "fov": 62,
+      "shot": "wide",
+      "exposure": "low-key",
+      "locked": true
+    }
+  ],
+  "objects": [
+    {
+      "id": "wet_road",
+      "label": "湿沥青主街、路沿、人行道与路面标线",
+      "labelEn": "Wet asphalt street and sidewalks",
+      "labelZh": "湿沥青主街",
+      "placementRole": "foundation",
+      "tier": 1,
+      "zone": "foreground"
+    },
+    {
+      "id": "puddle_plaza",
+      "label": "可倒映霓虹与列车的积水镜面",
+      "labelEn": "Planar-reflective rain puddles",
+      "labelZh": "霓虹积水",
+      "role": "decor",
+      "tier": 4,
+      "zone": "foreground"
+    },
+    {
+      "id": "ramen_shop",
+      "label": "夜鸣拉面店建筑外壳与门面",
+      "labelEn": "Nightingale ramen shop exterior",
+      "labelZh": "夜鸣拉面店",
+      "solid": true,
+      "tier": 1,
+      "zone": "ramen",
+      "placementRole": "foundation"
+    },
+    {
+      "id": "ramen_interior",
+      "label": "拉面店吧台、厨房、器皿与暖光室内",
+      "labelEn": "Ramen bar, kitchen and tableware",
+      "labelZh": "拉面店内",
+      "placementRole": "free",
+      "tier": 3,
+      "zone": "ramen"
+    },
+    {
+      "id": "ramen_sign",
+      "label": "可点击的夜鸣拉面主招牌与灯笼",
+      "labelEn": "Clickable Nightingale ramen signage",
+      "labelZh": "拉面主招牌",
+      "role": "decor",
+      "tier": 3,
+      "zone": "ramen"
+    },
+    {
+      "id": "left_row_upper",
+      "label": "左侧旧楼上层、屋顶设备与立面改造",
+      "labelEn": "Left-row upper storeys and roof retrofits",
+      "labelZh": "左侧旧楼上层",
+      "solid": true,
+      "tier": 1,
+      "zone": "street_mid",
+      "placementRole": "foundation"
+    },
+    {
+      "id": "right_row",
+      "label": "右侧酒店、游戏厅与科技楼建筑群",
+      "labelEn": "Right-row hotel, arcade and tech blocks",
+      "labelZh": "右侧建筑群",
+      "solid": true,
+      "tier": 1,
+      "zone": "street_mid",
+      "placementRole": "foundation"
+    },
+    {
+      "id": "convenience_store",
+      "label": "24 小时便利店门面与冷光橱窗",
+      "labelEn": "24-hour convenience store frontage",
+      "labelZh": "24 小时便利店",
+      "solid": true,
+      "tier": 2,
+      "zone": "street_mid",
+      "placementRole": "foundation"
+    },
+    {
+      "id": "repair_shop",
+      "label": "KAIJU 机械维修铺与消防梯",
+      "labelEn": "KAIJU repair shop and fire escape",
+      "labelZh": "KAIJU 维修铺",
+      "solid": true,
+      "tier": 2,
+      "zone": "street_mid",
+      "placementRole": "foundation"
+    },
+    {
+      "id": "maglev_track",
+      "label": "高架磁悬浮轨道、桥墩与可点击信号灯",
+      "labelEn": "Elevated maglev viaduct and clickable signal",
+      "labelZh": "高架磁悬浮轨道",
+      "placementRole": "foundation",
+      "tier": 1,
+      "zone": "transit"
+    },
+    {
+      "id": "maglev_train",
+      "label": "周期驶过的流线型三节磁悬浮列车",
+      "labelEn": "Three-car maglev train",
+      "labelZh": "磁悬浮列车",
+      "placementRole": "free",
+      "tier": 2,
+      "zone": "transit"
+    },
+    {
+      "id": "pedestrian_bridge",
+      "label": "带玻璃廊道与楼梯的空中步行天桥",
+      "labelEn": "Glazed pedestrian skybridge and stairs",
+      "labelZh": "空中步行天桥",
+      "placementRole": "foundation",
+      "tier": 2,
+      "zone": "transit"
+    },
+    {
+      "id": "alley_structures",
+      "label": "狭窄后巷、垃圾箱、管线与维修梯",
+      "labelEn": "Narrow alley, dumpster, pipes and service ladder",
+      "labelZh": "狭窄后巷",
+      "placementRole": "foundation",
+      "tier": 2,
+      "zone": "street_mid"
+    },
+    {
+      "id": "vending_machine",
+      "label": "自发光自动售货机",
+      "labelEn": "Glowing vending machine",
+      "labelZh": "自动售货机",
+      "tier": 3,
+      "zone": "foreground",
+      "solid": true,
+      "placementRole": "foundation"
+    },
+    {
+      "id": "street_furniture",
+      "label": "护栏、路障、饮料箱、垃圾桶与散落杂物",
+      "labelEn": "Guards, barriers, crates, bins and street clutter",
+      "labelZh": "街边设施与杂物",
+      "placementRole": "free",
+      "tier": 4,
+      "zone": "foreground"
+    },
+    {
+      "id": "holo_ad",
+      "label": "全息广告、巨幅动态广告牌与品牌投影",
+      "labelEn": "Animated holograms and giant billboards",
+      "labelZh": "全息广告",
+      "placementRole": "free",
+      "tier": 3,
+      "zone": "skyline"
+    },
+    {
+      "id": "skyline_towers",
+      "label": "雾中摩天楼群、天线与天际线",
+      "labelEn": "Mist-shrouded skyline towers",
+      "labelZh": "远景摩天楼群",
+      "tier": 1,
+      "zone": "skyline",
+      "placementRole": "foundation"
+    },
+    {
+      "id": "sky_traffic",
+      "label": "远景飞行器航线与航行灯",
+      "labelEn": "Distant flying traffic and navigation lights",
+      "labelZh": "空中交通",
+      "placementRole": "free",
+      "tier": 4,
+      "zone": "skyline"
+    },
+    {
+      "id": "neon_blade_signs",
+      "label": "层叠悬挂式霓虹灯牌与灯箱",
+      "labelEn": "Layered neon blade signs and lightboxes",
+      "labelZh": "霓虹灯牌群",
+      "role": "decor",
+      "tier": 4,
+      "zone": "street_mid"
+    },
+    {
+      "id": "utility_details",
+      "label": "外露管线、空调外机、电缆与散热格栅",
+      "labelEn": "Exposed pipes, AC units, cables and grilles",
+      "labelZh": "管线与设备细节",
+      "role": "decor",
+      "tier": 4,
+      "zone": "street_mid"
+    },
+    {
+      "id": "steam",
+      "label": "拉面锅、排气口与街面升腾的蒸汽",
+      "labelEn": "Rising kitchen, vent and street steam",
+      "labelZh": "蒸汽与热气",
+      "placementRole": "free",
+      "tier": 4,
+      "zone": "ramen"
+    },
+    {
+      "id": "sky_dome",
+      "label": "雨夜渐变天穹与低云",
+      "labelEn": "Rain-night sky dome",
+      "labelZh": "雨夜天穹",
+      "placementRole": "foundation",
+      "tier": 1,
+      "zone": "skyline"
+    },
+    {
+      "id": "rain_system",
+      "label": "受风力影响的细雨与暴雨粒子系统",
+      "labelEn": "Wind-driven rain streak system",
+      "labelZh": "雨幕粒子系统",
+      "placementRole": "free",
+      "tier": 4,
+      "zone": "foreground"
+    }
+  ],
+  "ground": {
+    "surfaces": [
+      "wet_road"
+    ],
+    "coverage": [
+      -23,
+      -45,
+      23,
+      30
+    ],
+    "maxSlopeDegrees": 4,
+    "contactTolerance": 0.03
+  },
+  "route": [
+    [
+      3.0,
+      18.2
+    ],
+    [
+      2.2,
+      12.0
+    ],
+    [
+      0.8,
+      6.0
+    ],
+    [
+      0.2,
+      0.0
+    ],
+    [
+      -0.9,
+      -3.0
+    ],
+    [
+      -2.65,
+      -3.2
+    ]
+  ]
+}

@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#030811">
+  <meta name="description" content="Neon District 2099 — 可实时交互的雨夜赛博朋克街区。夜鳴拉麺、湿路面倒影、磁浮列车与雾中全息广告。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306121f'/%3E%3Ctext x='32' y='45' font-size='40' text-anchor='middle' fill='%23ffb563' font-family='Arial' font-weight='900'%3EN%3C/text%3E%3C/svg%3E">
+  <title>Neon District 2099 — 凌晨 02:17 的雨夜街区</title>
+  <style>
+    :root{
+      --ink:#eef8ff; --muted:rgba(197,222,241,.58); --dim:rgba(167,200,224,.38);
+      --amber:#ffb563; --amber-2:#ffd18b; --cyan:#77e7fa; --pink:#ff6cb7; --green:#72f3c5;
+      --panel:rgba(5,13,24,.62); --panel-2:rgba(7,17,30,.82);
+      --line:rgba(136,208,232,.19); --line-soft:rgba(136,208,232,.10);
+      --display:"Avenir Next Condensed","DIN Condensed","Helvetica Neue","PingFang SC",sans-serif;
+      --sans:"Avenir Next","Helvetica Neue","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+      --mono:"SFMono-Regular","Menlo","Consolas","Liberation Mono",monospace;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;background:#02060c;color:var(--ink);font-family:var(--sans);overflow:hidden;-webkit-font-smoothing:antialiased}
+    body{overscroll-behavior:none}
+    canvas#stage{position:fixed;inset:0;width:100vw;height:100dvh;display:block;outline:none;touch-action:none;cursor:grab}
+    canvas#stage:active{cursor:grabbing}
+    .hud{position:fixed;left:0;right:0;z-index:20;pointer-events:none;transition:opacity .45s ease}
+    .hud button{pointer-events:auto;font-family:var(--sans);color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
+    .hud button:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+    .hud-top{top:0;display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding:26px 30px 46px;
+      background:linear-gradient(180deg,rgba(2,6,12,.78) 0%,rgba(2,6,12,.22) 55%,rgba(2,6,12,0) 100%)}
+    .brand{min-width:0}
+    .brand-kicker{display:flex;align-items:center;gap:9px;font:600 10px/1.2 var(--mono);letter-spacing:.22em;color:rgba(152,215,235,.74);text-transform:uppercase}
+    .brand-kicker .signal-dot{width:5px;height:5px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan);flex:none}
+    .brand-title{margin:10px 0 4px;font:900 clamp(28px,3.2vw,52px)/0.9 var(--display);letter-spacing:.035em;text-transform:uppercase;text-wrap:nowrap;text-shadow:0 2px 30px rgba(0,0,0,.6)}
+    .brand-title span{color:#f0f8ff}
+    .brand-title em{font-style:normal;color:var(--amber);text-shadow:0 0 24px rgba(255,157,75,.35)}
+    .brand-sub{margin:0;color:rgba(227,222,207,.74);font-size:12px;letter-spacing:.14em;text-shadow:0 1px 10px rgba(0,0,0,.8)}
+    .brand-sub i{display:inline-block;width:18px;height:1px;margin:0 9px 3px;background:rgba(255,190,119,.5);vertical-align:middle}
+    .status-cluster{display:flex;align-items:stretch;gap:0;flex:none;border:1px solid var(--line);border-radius:12px;background:var(--panel);backdrop-filter:blur(16px) saturate(120%);overflow:hidden;box-shadow:0 12px 44px rgba(0,0,0,.26)}
+    .stat{padding:11px 17px 10px;border-left:1px solid var(--line-soft);min-width:104px}
+    .stat:first-child{border-left:0}
+    .stat-label{display:block;font:600 8px/1.2 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:5px}
+    .stat-value{display:flex;align-items:center;gap:7px;font:600 13px/1.2 var(--mono);letter-spacing:.04em;color:rgba(232,246,255,.92);white-space:nowrap}
+    .clock{font-size:16px;letter-spacing:.08em;color:var(--amber-2)}
+    .colon{display:inline-block;animation:blink 2s steps(2,end) infinite}
+    .weather-glyph{font-size:10px;letter-spacing:-.08em;color:var(--cyan);font-weight:800}
+    .live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 9px rgba(105,245,195,.7);animation:pulse 2.4s ease-in-out infinite}
+    #fps-read{font-size:11px;color:rgba(196,238,230,.73);letter-spacing:.03em}
+    .hud-bottom{position:fixed;bottom:0;left:0;right:0;z-index:25;display:grid;grid-template-columns:minmax(210px,1fr) auto minmax(314px,1fr);align-items:end;gap:18px;padding:48px 28px 22px;
+      background:linear-gradient(0deg,rgba(1,5,10,.9) 0%,rgba(1,5,10,.45) 48%,rgba(1,5,10,0) 100%);pointer-events:none}
+    .bottom-left{justify-self:start;pointer-events:none;min-width:0}
+    .shop-pill{display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(255,186,105,.28);border-radius:999px;padding:6px 11px 6px 9px;background:rgba(22,13,9,.44);font-size:11px;letter-spacing:.08em;color:var(--amber-2);backdrop-filter:blur(10px);transition:border-color .35s,color .35s,background .35s}
+    .shop-pill .pill-dot{width:6px;height:6px;border-radius:50%;background:var(--amber);box-shadow:0 0 11px rgba(255,170,88,.9);flex:none;transition:all .35s}
+    .shop-pill.closed{border-color:var(--line);color:rgba(191,212,226,.6);background:rgba(5,11,18,.48)}
+    .shop-pill.closed .pill-dot{background:#58707c;box-shadow:none}
+    .hint{margin:11px 0 0;color:rgba(197,221,237,.62);font-size:10px;letter-spacing:.07em;line-height:1.7;text-shadow:0 1px 6px #000}
+    .hint span{color:rgba(128,181,202,.45);margin:0 3px}
+    .hint.sub{color:rgba(167,196,216,.4);margin-top:1px;font-size:9px;letter-spacing:.09em}
+    .hint kbd{font:600 9px/1 var(--mono);border:1px solid rgba(170,216,235,.24);border-radius:4px;padding:2px 4px;color:rgba(224,244,255,.75);background:rgba(8,19,32,.5)}
+    .camera-dock{display:flex;align-items:stretch;gap:6px;justify-self:center;padding:5px;border:1px solid var(--line);border-radius:15px;background:var(--panel);backdrop-filter:blur(18px) saturate(125%);box-shadow:0 14px 48px rgba(0,0,0,.36);pointer-events:auto;max-width:100%}
+    .cam-btn{position:relative;display:flex;align-items:center;gap:8px;min-width:102px;padding:9px 11px 9px 10px;border-radius:10px;border:1px solid transparent;background:transparent;text-align:left;transition:background .25s,border-color .25s,transform .25s,color .25s}
+    .cam-btn:hover{background:rgba(98,183,212,.09);border-color:rgba(120,215,240,.22);transform:translateY(-1px)}
+    .cam-btn .num{font:600 9px/1 var(--mono);color:rgba(137,201,224,.58);letter-spacing:.05em;align-self:flex-start;padding-top:1px}
+    .cam-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+    .cam-copy b{font:650 12px/1.1 var(--sans);letter-spacing:.035em;white-space:nowrap}
+    .cam-copy small{font-size:9px;letter-spacing:.09em;color:rgba(185,214,232,.5);white-space:nowrap}
+    .cam-btn[aria-pressed="true"]{background:linear-gradient(135deg,rgba(255,169,86,.19),rgba(255,126,76,.08));border-color:rgba(255,181,112,.48);box-shadow:0 0 0 1px rgba(255,194,130,.06) inset,0 7px 20px rgba(0,0,0,.22)}
+    .cam-btn[aria-pressed="true"] .num{color:var(--amber-2)}
+    .cam-btn[aria-pressed="true"] .cam-copy b{color:#fff0d7}
+    .cam-btn[aria-pressed="true"] small{color:rgba(255,209,157,.68)}
+    .cam-btn[aria-pressed="true"]::after{content:"";position:absolute;left:12px;right:12px;bottom:3px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--amber),rgba(255,177,105,.1))}
+    .action-dock{justify-self:end;display:grid;grid-template-columns:repeat(3,minmax(92px,1fr));gap:6px;pointer-events:auto}
+    .act{display:flex;align-items:center;gap:8px;min-width:0;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(5,14,25,.64);backdrop-filter:blur(16px);text-align:left;transition:background .25s,border-color .25s,transform .25s}
+    .act:hover{background:rgba(14,35,52,.8);border-color:rgba(117,221,245,.43);transform:translateY(-1px)}
+    .act .act-ico{width:19px;height:19px;display:grid;place-items:center;border-radius:6px;border:1px solid rgba(139,208,230,.19);font:600 9px/1 var(--mono);color:var(--cyan);flex:none}
+    .act .act-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+    .act b{font:600 11px/1.15 var(--sans);letter-spacing:.025em;white-space:nowrap;color:rgba(237,249,255,.93)}
+    .act small{font:500 8px/1.2 var(--mono);letter-spacing:.045em;color:rgba(174,209,230,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .act-primary{background:linear-gradient(135deg,rgba(255,174,89,.96),rgba(235,128,67,.9));border-color:rgba(255,212,158,.6);color:#1b1109;box-shadow:0 8px 24px rgba(222,111,39,.2)}
+    .act-primary:hover{background:linear-gradient(135deg,#ffd090,#ffa25e);border-color:#ffe0b3}
+    .act-primary b{color:#1e130b}.act-primary small{color:rgba(44,25,13,.67)}
+    .act-primary .act-ico{border-color:rgba(47,25,9,.2);color:#2b170c;background:rgba(255,245,226,.23)}
+    .act-primary.is-on{background:linear-gradient(135deg,rgba(255,212,146,.97),rgba(255,157,84,.94));box-shadow:0 0 0 1px rgba(255,225,183,.24) inset,0 9px 30px rgba(230,126,49,.28)}
+    .cine-panel{position:absolute;left:50%;bottom:24px;transform:translate(-50%,14px);width:min(620px,calc(100vw - 36px));padding:15px 18px 14px;border-radius:14px;border:1px solid rgba(151,217,239,.26);background:rgba(3,10,18,.74);backdrop-filter:blur(20px);box-shadow:0 20px 70px rgba(0,0,0,.55);opacity:0;visibility:hidden;transition:opacity .45s,transform .45s;display:flex;align-items:center;gap:14px;pointer-events:none}
+    .cine-panel.show{opacity:1;visibility:visible;transform:translate(-50%,0);pointer-events:auto}
+    .cine-copy{min-width:150px}
+    .cine-kicker{font:600 8px/1.3 var(--mono);letter-spacing:.2em;color:rgba(137,217,237,.72)}
+    .cine-title{margin-top:5px;font:650 15px/1.25 var(--sans);letter-spacing:.04em;color:#f0f9ff}
+    .cine-track{flex:1;min-width:80px}
+    .cine-bar{height:2px;border-radius:3px;background:rgba(154,210,231,.15);overflow:hidden;margin-bottom:7px}
+    .cine-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--cyan),var(--amber));box-shadow:0 0 12px rgba(115,231,250,.5);transition:width .12s linear}
+    .cine-meta{display:flex;justify-content:space-between;font:500 9px/1 var(--mono);letter-spacing:.05em;color:rgba(186,220,236,.5)}
+    .cine-exit{flex:none;border:1px solid rgba(155,219,239,.25);border-radius:8px;padding:8px 10px;background:rgba(12,26,40,.66);font:600 10px/1 var(--sans);letter-spacing:.03em;transition:all .25s}
+    .cine-exit:hover{border-color:var(--amber);color:var(--amber-2)}
+    .toast{position:fixed;left:50%;bottom:168px;transform:translate(-50%,12px);padding:10px 16px 10px 13px;border:1px solid rgba(143,217,238,.24);border-radius:999px;background:rgba(4,12,21,.86);backdrop-filter:blur(18px);box-shadow:0 12px 44px rgba(0,0,0,.45);font-size:11px;letter-spacing:.07em;color:rgba(232,246,255,.92);opacity:0;visibility:hidden;transition:opacity .3s,transform .3s,visibility .3s;pointer-events:none;z-index:40;white-space:nowrap}
+    .toast.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
+    .toast::before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--amber);box-shadow:0 0 9px var(--amber);margin-right:8px;vertical-align:1px}
+    .toast.cyan::before{background:var(--cyan);box-shadow:0 0 9px var(--cyan)}
+    .toast.pink::before{background:var(--pink);box-shadow:0 0 9px var(--pink)}
+    body.cinematic .hud-top .brand,body.cinematic .hud-top .status-cluster,body.cinematic .bottom-left,body.cinematic .camera-dock,body.cinematic .action-dock{opacity:0;pointer-events:none!important;transform:translateY(7px)}
+    body.cinematic .brand,body.cinematic .status-cluster,body.cinematic .bottom-left,body.cinematic .camera-dock,body.cinematic .action-dock{transition:opacity .45s ease,transform .45s ease}
+    body.cinematic canvas#stage{cursor:default}
+    body.cinematic::before,body.cinematic::after{content:"";position:fixed;left:0;right:0;height:7.5dvh;background:#000;z-index:15;pointer-events:none;opacity:.86}
+    body.cinematic::before{top:0}body.cinematic::after{bottom:0}
+    body.cinematic .hud-bottom{background:none;padding-bottom:16px}
+    body.ui-hidden .hud{opacity:0!important;pointer-events:none!important}
+    body.ui-hidden .hud button{pointer-events:none!important}
+    #cursor-tip{position:fixed;left:0;top:0;z-index:50;pointer-events:none;padding:6px 9px;border-radius:7px;border:1px solid rgba(255,186,108,.3);background:rgba(4,11,19,.86);color:rgba(255,227,188,.93);font-size:10px;letter-spacing:.06em;white-space:nowrap;opacity:0;transform:translate(14px,16px);transition:opacity .18s;backdrop-filter:blur(12px);box-shadow:0 7px 24px rgba(0,0,0,.4)}
+    #cursor-tip.show{opacity:1}
+    #boot{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;background:radial-gradient(ellipse at 50% 42%,#0b2132 0%,#040b14 55%,#010409 100%);transition:opacity .8s ease,visibility .8s ease}
+    #boot.done{opacity:0;visibility:hidden;pointer-events:none}
+    .boot-mark{font:900 clamp(30px,5vw,62px)/1 var(--display);letter-spacing:.07em;color:#eaf7ff;text-align:center;text-shadow:0 0 50px rgba(100,213,246,.26)}
+    .boot-mark em{font-style:normal;color:var(--amber)}
+    .boot-sub{font:500 10px/1.7 var(--mono);letter-spacing:.25em;color:rgba(159,208,228,.62);text-align:center;text-transform:uppercase}
+    .boot-line{width:min(240px,42vw);height:1px;background:rgba(137,203,225,.17);overflow:hidden;position:relative}
+    .boot-line::after{content:"";position:absolute;inset:0;width:38%;background:linear-gradient(90deg,transparent,var(--amber),transparent);animation:bootRun 1.4s cubic-bezier(.4,0,.2,1) infinite}
+    #err{position:fixed;left:16px;bottom:16px;z-index:120;max-width:min(720px,calc(100vw - 32px));margin:0;white-space:pre-wrap;color:#ffd8d3;background:rgba(74,25,25,.93);border:1px solid rgba(255,150,140,.4);padding:12px 14px;border-radius:10px;font:12px/1.55 var(--mono)}
+    #err:empty{display:none}
+    @keyframes blink{0%,44%{opacity:1}50%,94%{opacity:.25}100%{opacity:1}}
+    @keyframes pulse{0%,100%{opacity:.55;transform:scale(.9)}50%{opacity:1;transform:scale(1.12)}}
+    @keyframes bootRun{0%{transform:translateX(-110%)}100%{transform:translateX(290%)}}
+    @media (max-width:1240px){
+      .hud-bottom{grid-template-columns:auto minmax(0,1fr);gap:10px;padding-left:18px;padding-right:18px}
+      .bottom-left{display:none}
+      .camera-dock{justify-self:stretch;width:100%;justify-content:space-between;overflow-x:auto;scrollbar-width:none}
+      .camera-dock::-webkit-scrollbar{display:none}
+      .cam-btn{flex:1;min-width:94px}
+      .action-dock{grid-column:1/-1;justify-self:stretch;grid-template-columns:repeat(6,minmax(0,1fr))}
+      .act{padding:8px 9px}
+      .toast{bottom:184px}
+    }
+    @media (max-width:820px){
+      .hud-top{padding:16px 14px 32px}
+      .brand-title{font-size:27px;letter-spacing:.025em}
+      .brand-sub{font-size:10px;letter-spacing:.06em}
+      .brand-sub i{margin:0 5px 3px}
+      .status-cluster{display:none}
+      .hud-bottom{display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:30px 10px calc(10px + env(safe-area-inset-bottom))}
+      .camera-dock{order:1;padding:4px;border-radius:13px}
+      .cam-btn{min-width:104px;padding:8px 9px}
+      .cam-copy b{font-size:11px}.cam-copy small{font-size:8px}
+      .action-dock{order:2;gap:5px;grid-template-columns:repeat(3,minmax(0,1fr))}
+      .act{padding:7px 8px;gap:6px}.act .act-ico{width:17px;height:17px;font-size:8px}
+      .act small{display:none}.act b{font-size:10px}
+      .toast{bottom:214px;font-size:10px;max-width:88vw;white-space:normal;text-align:center}
+      .cine-panel{bottom:14px;width:calc(100vw - 22px);gap:10px;padding:12px 12px 11px;flex-wrap:wrap}
+      .cine-copy{min-width:0;flex:1}.cine-track{order:3;flex-basis:100%}.cine-exit{order:2}
+      body.cinematic::before,body.cinematic::after{height:5dvh}
+    }
+    @media (prefers-reduced-motion:reduce){.colon,.live-dot,.boot-line::after{animation:none}.hud,.act,.cam-btn,.toast{transition:none}}
+  </style>
+</head>
+<body>
+  <canvas id="stage" aria-label="Neon District 2099 — 可实时交互的雨夜赛博朋克街区三维场景"></canvas>
+
+  <div id="boot" role="status" aria-live="polite">
+    <div class="boot-mark">NEON DISTRICT <em>2099</em></div>
+    <div class="boot-sub">Igniting the rain district · 正在点亮雨夜街区</div>
+    <div class="boot-line" aria-hidden="true"></div>
+  </div>
+
+  <header class="hud hud-top">
+    <div class="brand">
+      <div class="brand-kicker"><span class="signal-dot"></span>NEO TOKYO · SECTOR 09 · NIGHTINGALE BLOCK</div>
+      <h1 class="brand-title"><span>NEON DISTRICT</span> <em>2099</em></h1>
+      <p class="brand-sub">凌晨 02:17 <i></i> 暴雨刚过，细雨仍在落下 <i></i> 夜鳴拉麺还亮着灯</p>
+    </div>
+    <div class="status-cluster" aria-label="场景状态">
+      <div class="stat">
+        <span class="stat-label">LOCAL TIME</span>
+        <span class="stat-value clock">02:17<span class="colon">:</span>43</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">WEATHER</span>
+        <span class="stat-value"><span class="weather-glyph" id="weather-glyph">///</span><span id="weather-word-top">小雨</span></span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">LIVE RENDER</span>
+        <span class="stat-value"><span class="live-dot"></span><span id="fps-read">WEBGL 2</span></span>
+      </div>
+    </div>
+  </header>
+
+  <footer class="hud hud-bottom">
+    <div class="bottom-left">
+      <div class="shop-pill" id="shop-pill"><span class="pill-dot"></span><span id="shop-state">夜鳴拉麺 · 营业中</span></div>
+      <p class="hint">拖动旋转<span>·</span>滚轮缩放<span>·</span>右键平移<span>·</span>点击招牌 / 信号灯</p>
+      <p class="hint sub"><kbd>1</kbd>–<kbd>5</kbd> 预设机位<span>·</span><kbd>C</kbd> 自动运镜<span>·</span><kbd>R</kbd> 复位<span>·</span><kbd>H</kbd> 隐藏界面</p>
+    </div>
+
+    <nav class="camera-dock" aria-label="预设机位">
+      <button class="cam-btn" type="button" data-view="hero" aria-pressed="true" title="Hero View · 主视角 (1)"><span class="num">01</span><span class="cam-copy"><b>Hero View</b><small>电影主视角</small></span></button>
+      <button class="cam-btn" type="button" data-view="street_level" aria-pressed="false" title="Street Level · 街心低机位 (2)"><span class="num">02</span><span class="cam-copy"><b>Street Level</b><small>湿路倒影</small></span></button>
+      <button class="cam-btn" type="button" data-view="ramen_shop" aria-pressed="false" title="Ramen Shop · 深夜拉面店 (3)"><span class="num">03</span><span class="cam-copy"><b>Ramen Shop</b><small>夜鳴拉麺</small></span></button>
+      <button class="cam-btn" type="button" data-view="skyline" aria-pressed="false" title="Skyline · 高空俯瞰 (4)"><span class="num">04</span><span class="cam-copy"><b>Skyline</b><small>高空俯瞰</small></span></button>
+      <button class="cam-btn" type="button" data-view="vertical_city" aria-pressed="false" title="Vertical City · 垂直都市 (5)"><span class="num">05</span><span class="cam-copy"><b>Vertical City</b><small>仰望高空</small></span></button>
+    </nav>
+
+    <div class="action-dock" aria-label="交互控制">
+      <button class="act act-primary" id="btn-cinematic" type="button" title="自动电影运镜 (C)"><span class="act-ico">▶</span><span class="act-txt"><b>Cinematic</b><small>自动运镜 · C</small></span></button>
+      <button class="act" id="btn-weather" type="button" title="切换小雨 / 暴雨 / 雨后 (W)"><span class="act-ico">☂</span><span class="act-txt"><b>天气 · <span id="weather-word">小雨</span></b><small>切换天气 · W</small></span></button>
+      <button class="act" id="btn-ramen" type="button" title="切换夜鳴拉麺营业灯光 (L)"><span class="act-ico">灯</span><span class="act-txt"><b>营业灯光</b><small id="ramen-btn-sub">OPEN · L</small></span></button>
+      <button class="act" id="btn-train" type="button" title="点击信号灯或按 T 召唤磁浮列车"><span class="act-ico">⇢</span><span class="act-txt"><b>召唤列车</b><small>MAGLEV L-09 · T</small></span></button>
+      <button class="act" id="btn-quality" type="button" title="切换高清 / 省电画质 (Q)"><span class="act-ico">◇</span><span class="act-txt"><b>画质</b><small id="quality-word">高清 · Q</small></span></button>
+      <button class="act" id="btn-reset" type="button" title="恢复初始主视角 (R)"><span class="act-ico">↺</span><span class="act-txt"><b>初始视角</b><small>RESET · R</small></span></button>
+    </div>
+
+    <div class="cine-panel" id="cine-panel" aria-live="polite">
+      <div class="cine-copy">
+        <div class="cine-kicker">CINEMATIC DRIVE · 夜の街へ</div>
+        <div class="cine-title" id="cine-title">01 · 雨夜入街</div>
+      </div>
+      <div class="cine-track">
+        <div class="cine-bar"><div class="cine-fill" id="cine-fill"></div></div>
+        <div class="cine-meta"><span id="cine-time">00:00 / 00:38</span><span>自动运镜中 · 可随时退出</span></div>
+      </div>
+      <button class="cine-exit" id="btn-exit-cine" type="button">退出运镜 · Esc</button>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </footer>
+
+  <div id="cursor-tip" aria-hidden="true"></div>
+  <pre id="err" role="alert"></pre>
+
+  <script>
+    function fail(msg){document.querySelector('#err').textContent=String(msg).slice(0,1600)}
+    addEventListener('error',e=>fail(e.message));
+    addEventListener('unhandledrejection',e=>fail(e.reason&&e.reason.message?e.reason.message:e.reason));
+  </script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

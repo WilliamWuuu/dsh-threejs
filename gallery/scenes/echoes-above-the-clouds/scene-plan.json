@@ -1,0 +1,288 @@
+{
+  "title": "Echoes Above the Clouds",
+  "subtitle": "云海之上的失落圣域",
+  "sceneType": "landscape",
+  "mode": "procedural",
+  "defaultTime": "afternoon",
+  "room": [
+    96,
+    72,
+    96
+  ],
+  "views": [
+    {
+      "id": "hero",
+      "label": "云上圣域",
+      "labelEn": "Hero View",
+      "description": "斜前方略高处同时看到神殿、古树、瀑布、浮岛底部与远方云海。",
+      "eye": [
+        31.5,
+        21.5,
+        60
+      ],
+      "target": [
+        0,
+        2,
+        0
+      ],
+      "fov": 43,
+      "shot": "wide",
+      "subjects": [
+        "main_island",
+        "sky_temple",
+        "core_crystal",
+        "ancient_tree",
+        "waterfall"
+      ]
+    },
+    {
+      "id": "temple-entrance",
+      "label": "神殿入口",
+      "labelEn": "Temple Entrance",
+      "description": "从宽阔台阶向上，透过雕纹拱门望向悬浮晶体与高耸石柱。",
+      "eye": [
+        1.6,
+        12.7,
+        15.8
+      ],
+      "target": [
+        0,
+        15.8,
+        -5.3
+      ],
+      "fov": 56,
+      "subjects": [
+        "sky_temple",
+        "core_crystal"
+      ]
+    },
+    {
+      "id": "crystal-closeup",
+      "label": "星穹核心",
+      "labelEn": "Crystal Close-up",
+      "description": "近看三层机械圆环、悬浮晶体、祭坛与地面魔法阵。",
+      "eye": [
+        4.8,
+        15.2,
+        5.9
+      ],
+      "target": [
+        0,
+        14.65,
+        -5.5
+      ],
+      "fov": 42,
+      "shot": "detail",
+      "subjects": [
+        "core_crystal",
+        "sky_temple"
+      ]
+    },
+    {
+      "id": "waterfall",
+      "label": "云瀑",
+      "labelEn": "Waterfall",
+      "description": "从悬崖侧面看溪流跃出岛缘，在阳光与水雾中坠入云海。",
+      "eye": [
+        45,
+        10.5,
+        47
+      ],
+      "target": [
+        24,
+        -1,
+        8.5
+      ],
+      "fov": 56,
+      "subjects": [
+        "waterfall",
+        "main_island"
+      ]
+    },
+    {
+      "id": "beneath-island",
+      "label": "浮岩之下",
+      "labelEn": "Beneath the Island",
+      "description": "从云海上方仰视主岛底部的悬岩、垂根、矿石与失落基础。",
+      "eye": [
+        29,
+        -14.8,
+        47
+      ],
+      "target": [
+        0,
+        -4.2,
+        0
+      ],
+      "fov": 52,
+      "subjects": [
+        "main_island"
+      ]
+    },
+    {
+      "id": "sunset-panorama",
+      "label": "黄昏群岛",
+      "labelEn": "Sunset Panorama",
+      "description": "金色黄昏中回望整座天空群岛，远山、云海与副岛层层退入霞光。",
+      "eye": [
+        -42,
+        25,
+        66
+      ],
+      "target": [
+        0,
+        4.5,
+        0
+      ],
+      "fov": 48,
+      "time": "golden",
+      "shot": "wide",
+      "subjects": [
+        "main_island",
+        "observatory_island",
+        "arch_island",
+        "garden_island"
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "id": "main_island",
+      "placementRole": "foundation",
+      "tier": "hero",
+      "zone": "main-island",
+      "solid": true
+    },
+    {
+      "id": "sky_temple",
+      "tier": "hero",
+      "zone": "temple",
+      "solid": true,
+      "supportedBy": "main_island"
+    },
+    {
+      "id": "core_crystal",
+      "tier": "hero",
+      "zone": "temple"
+    },
+    {
+      "id": "ancient_tree",
+      "tier": "anchor",
+      "zone": "elder-tree",
+      "solid": true,
+      "supportedBy": "main_island"
+    },
+    {
+      "id": "waterfall",
+      "tier": "anchor",
+      "zone": "stream",
+      "supportedBy": "main_island"
+    },
+    {
+      "id": "observatory_island",
+      "placementRole": "foundation",
+      "tier": "anchor",
+      "zone": "observatory",
+      "solid": true
+    },
+    {
+      "id": "arch_island",
+      "placementRole": "foundation",
+      "tier": "anchor",
+      "zone": "arch-gate",
+      "solid": true
+    },
+    {
+      "id": "garden_island",
+      "placementRole": "foundation",
+      "tier": "anchor",
+      "zone": "altar-garden",
+      "solid": true
+    },
+    {
+      "id": "bridges_and_steps",
+      "tier": "secondary",
+      "zone": "connections"
+    }
+  ],
+  "zones": [
+    {
+      "id": "main-island",
+      "purpose": "主岛草地、岩层、石径与悬垂地质",
+      "focal": "sky_temple",
+      "objects": [
+        "main_island"
+      ]
+    },
+    {
+      "id": "temple",
+      "purpose": "天空神殿、祭坛与核心晶体",
+      "focal": "core_crystal",
+      "objects": [
+        "sky_temple",
+        "core_crystal"
+      ]
+    },
+    {
+      "id": "elder-tree",
+      "purpose": "长满苔藓的古树与层叠树冠",
+      "focal": "ancient_tree",
+      "objects": [
+        "ancient_tree"
+      ]
+    },
+    {
+      "id": "stream",
+      "purpose": "从神殿旁流向云海的溪流、阶梯小瀑与云瀑",
+      "focal": "waterfall",
+      "objects": [
+        "waterfall"
+      ]
+    },
+    {
+      "id": "observatory",
+      "purpose": "残破观测塔与浑天仪装置",
+      "focal": "observatory_island",
+      "objects": [
+        "observatory_island"
+      ]
+    },
+    {
+      "id": "arch-gate",
+      "purpose": "残破石拱门与断桥",
+      "focal": "arch_island",
+      "objects": [
+        "arch_island"
+      ]
+    },
+    {
+      "id": "altar-garden",
+      "purpose": "鲜花庭院、蔷薇花架与石制祭坛",
+      "focal": "garden_island",
+      "objects": [
+        "garden_island"
+      ]
+    },
+    {
+      "id": "connections",
+      "purpose": "破石桥、木制吊桥与悬浮石阶",
+      "objects": [
+        "bridges_and_steps"
+      ]
+    }
+  ],
+  "ground": {
+    "surfaces": [
+      "main_island"
+    ],
+    "maxSlopeDegrees": 52,
+    "coverage": [
+      -12,
+      -7,
+      12,
+      7
+    ],
+    "contactTolerance": 0.4
+  },
+  "route": []
+}

@@ -1,0 +1,107 @@
+{
+  "request": "创建一个名为「The Forgotten Dungeon」的高品质微缩地下城冒险场景。完整的奇幻地下城成为可自由旋转、缩放、观察和操作的 3D 立体沙盘。包含冒险者营地、武器库、废弃监牢、魔法图书馆、地下水道与机关桥、宝藏室与传送门六个区域。开放式剖面、岩石地基、多地面高度。核心交互：篝火与火把、普通宝箱、特殊红书触发监牢滑墙并发现金钥匙、拾取钥匙、拉杆控制吊桥、有钥匙且桥放下后打开宝藏室石门、主宝箱宝石飞入传送门并激活符文，重置全部机关。精致等距微缩游戏美术风格，深蓝灰背景，分区域灯光，动态火焰水体粒子和传送门。支持旋转、缩放、平移、双击聚焦、恢复视角、切换墙高、自动环绕、七个预设镜头。",
+  "intent": "收藏级桌游微缩沙盘，约 28×24 米，六个清晰可辨区域与不对称布局，宝藏室及传送门是最终视觉中心；正交等距默认主视角完整展示沙盘。玩法为有状态管理的五段机关流程与完整重置。",
+  "assumptions": [
+    "1 单位 = 1 米；y 轴向上，整体边界约 28×24 米",
+    "使用 Three.js 程序化几何和 Canvas 纹理，无外部付费或下载资产",
+    "以 +X,+Z 方向的初始镜头展示，宝藏室位于右前作为英雄焦点",
+    "墙高切换、自动环绕、预设镜头、双击聚焦通过页面内轻量控件和真实物件点击完成",
+    "各区域、机关与展台均为复合装配组，由内部真实几何、底座、地面和铰链接点承托；组合体不声明单一平面支撑。"
+  ],
+  "objects": [
+    {
+      "id": "foundation"
+    },
+    {
+      "id": "camp"
+    },
+    {
+      "id": "armory"
+    },
+    {
+      "id": "prison"
+    },
+    {
+      "id": "library"
+    },
+    {
+      "id": "river"
+    },
+    {
+      "id": "treasure_hall"
+    },
+    {
+      "id": "portal"
+    },
+    {
+      "id": "drawbridge"
+    },
+    {
+      "id": "treasure_gate"
+    },
+    {
+      "id": "secret_book"
+    },
+    {
+      "id": "golden_key"
+    },
+    {
+      "id": "hero_chest"
+    }
+  ],
+  "viewCount": 7,
+  "views": [
+    {
+      "id": "overview",
+      "subjects": [
+        "camp",
+        "armory",
+        "prison",
+        "library",
+        "river",
+        "treasure_hall",
+        "portal"
+      ]
+    },
+    {
+      "id": "camp",
+      "subjects": [
+        "camp"
+      ]
+    },
+    {
+      "id": "armory",
+      "subjects": [
+        "armory"
+      ]
+    },
+    {
+      "id": "library",
+      "subjects": [
+        "library"
+      ]
+    },
+    {
+      "id": "bridge",
+      "subjects": [
+        "river",
+        "drawbridge"
+      ]
+    },
+    {
+      "id": "treasure",
+      "subjects": [
+        "treasure_hall",
+        "portal",
+        "hero_chest"
+      ]
+    },
+    {
+      "id": "corridor",
+      "subjects": [
+        "library",
+        "armory"
+      ]
+    }
+  ]
+}

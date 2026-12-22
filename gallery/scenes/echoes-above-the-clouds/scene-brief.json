@@ -1,0 +1,97 @@
+{
+  "request": "Echoes Above the Clouds：云海之上的失落天空神殿群岛，具有自由探索、动态环境与可激活核心晶体的实时三维奇幻场景。",
+  "intent": "创作一个从任意角度欣赏都像精良开放世界隐藏区域的高品质风格化奇幻世界：主岛横向 40–60m，含半开放天空神殿、3–5m 悬浮蓝色晶体与三层机械环、巨大古树、多级溪流瀑布；三座中型副岛分别为观测塔与天文装置、残破石拱门与断桥、鲜花庭院与石祭坛；以残桥、吊桥和悬浮石阶联系。支持六机位、三时段、晶体激活、地标相机、自由轨道与自动环绕。",
+  "assumptions": [
+    "主岛以世界原点为中心，横向约 54m，顶部海拔约 +3 至 +11m，悬岩向下延伸至约 -16m；云海位于约 -12m，可自由旋转、缩放与平移探索。",
+    "神殿位于主岛偏北的高台，古树位于西侧草坡，溪流从神殿旁发源向东流出岛缘；三座副岛分别位于西北、东北与西南，以不同高度形成清晰轮廓。",
+    "采用完全程序化的风格化写实建模与材质，不依赖外部贴图；使用共享材质、实例化植被与分级几何维持流畅实时体验。",
+    "六个预设机位和三个时间状态通过页面内置控制台切换；黄昏、夜晚与激活状态是场景时间线的一部分。"
+  ],
+  "objects": [
+    {
+      "id": "main_island",
+      "solid": true
+    },
+    {
+      "id": "sky_temple",
+      "on": "main_island",
+      "solid": true
+    },
+    {
+      "id": "core_crystal"
+    },
+    {
+      "id": "ancient_tree",
+      "on": "main_island",
+      "solid": true
+    },
+    {
+      "id": "waterfall",
+      "on": "main_island"
+    },
+    {
+      "id": "observatory_island",
+      "solid": true
+    },
+    {
+      "id": "arch_island",
+      "solid": true
+    },
+    {
+      "id": "garden_island",
+      "solid": true
+    },
+    {
+      "id": "bridges_and_steps"
+    }
+  ],
+  "viewCount": 6,
+  "views": [
+    {
+      "id": "hero",
+      "subjects": [
+        "main_island",
+        "sky_temple",
+        "core_crystal",
+        "ancient_tree",
+        "waterfall"
+      ]
+    },
+    {
+      "id": "temple-entrance",
+      "subjects": [
+        "sky_temple",
+        "core_crystal"
+      ]
+    },
+    {
+      "id": "crystal-closeup",
+      "subjects": [
+        "core_crystal",
+        "sky_temple"
+      ]
+    },
+    {
+      "id": "waterfall",
+      "subjects": [
+        "waterfall",
+        "main_island"
+      ]
+    },
+    {
+      "id": "beneath-island",
+      "subjects": [
+        "main_island"
+      ]
+    },
+    {
+      "id": "sunset-panorama",
+      "subjects": [
+        "main_island",
+        "observatory_island",
+        "arch_island",
+        "garden_island"
+      ]
+    }
+  ]
+}

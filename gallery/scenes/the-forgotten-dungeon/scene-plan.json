@@ -1,0 +1,422 @@
+{
+  "title": "The Forgotten Dungeon",
+  "subtitle": "遗忘地牢 · 可操作的微缩冒险沙盘",
+  "sceneType": "general",
+  "mode": "procedural",
+  "room": [
+    28,
+    8,
+    24
+  ],
+  "views": [
+    {
+      "id": "overview",
+      "label": "沙盘全景",
+      "labelEn": "The Whole Dungeon",
+      "description": "略偏南的正交等距主视角，完整看到岩石地基、六个区域、河流与宝藏厅传送门。",
+      "eye": [
+        19.8,
+        25.5,
+        30.8
+      ],
+      "target": [
+        -0.15,
+        0.55,
+        0.15
+      ],
+      "viewSize": 26.2,
+      "fov": 30,
+      "shot": "wide",
+      "subjects": [
+        "camp",
+        "armory",
+        "prison",
+        "library",
+        "river",
+        "treasure_hall",
+        "portal"
+      ],
+      "labelZh": "沙盘全景"
+    },
+    {
+      "id": "camp",
+      "label": "冒险者营地",
+      "labelEn": "Adventurer’s Camp",
+      "description": "篝火、铁锅、帐篷、铺开的地图和刚刚离开的冒险者装备。",
+      "eye": [
+        -5.4,
+        6.12,
+        17.4
+      ],
+      "target": [
+        -8.55,
+        1.02,
+        6.75
+      ],
+      "viewSize": 10.2,
+      "fov": 30,
+      "shot": "detail",
+      "subjects": [
+        "camp"
+      ],
+      "labelZh": "冒险者营地"
+    },
+    {
+      "id": "armory",
+      "label": "武器库",
+      "labelEn": "The Old Armory",
+      "description": "盔甲架、多种武器、铁砧工作台与角落里的军需箱。",
+      "eye": [
+        -1.85,
+        6.6,
+        3.15
+      ],
+      "target": [
+        -9.35,
+        1.25,
+        -6.3
+      ],
+      "viewSize": 9.2,
+      "fov": 30,
+      "shot": "detail",
+      "subjects": [
+        "armory",
+        "armory_chest"
+      ],
+      "labelZh": "武器库"
+    },
+    {
+      "id": "library",
+      "label": "魔法图书馆",
+      "labelEn": "The Arcane Athenaeum",
+      "description": "高书架、摊开的巨大魔法书、悬浮水晶、炼金药瓶和红色机关书。",
+      "eye": [
+        7.4,
+        6.65,
+        14.45
+      ],
+      "target": [
+        -0.12,
+        1.22,
+        5.3
+      ],
+      "viewSize": 10.2,
+      "fov": 30,
+      "shot": "detail",
+      "subjects": [
+        "library",
+        "arcane_tome",
+        "secret_book"
+      ],
+      "labelZh": "魔法图书馆"
+    },
+    {
+      "id": "bridge",
+      "label": "机关吊桥",
+      "labelEn": "River & Drawbridge",
+      "description": "青绿色地下水道、水车式齿轮绞盘、拉杆和真正围绕铰链转动的吊桥。",
+      "eye": [
+        8.8,
+        6.9,
+        16.7
+      ],
+      "target": [
+        4.2,
+        1,
+        5.45
+      ],
+      "viewSize": 8.9,
+      "fov": 30,
+      "shot": "detail",
+      "subjects": [
+        "river",
+        "river_water",
+        "drawbridge"
+      ],
+      "labelZh": "机关吊桥"
+    },
+    {
+      "id": "treasure",
+      "label": "宝藏室",
+      "labelEn": "The Vault of Echoes",
+      "description": "抬高的八边形宝藏大厅、两位守护者、主宝箱与环形符文传送门。",
+      "eye": [
+        11.2,
+        9.3,
+        17.3
+      ],
+      "target": [
+        9.25,
+        1.5,
+        4.65
+      ],
+      "viewSize": 11.8,
+      "fov": 30,
+      "shot": "detail",
+      "subjects": [
+        "treasure_hall",
+        "portal",
+        "hero_chest",
+        "treasure_gate"
+      ],
+      "labelZh": "宝藏室"
+    },
+    {
+      "id": "corridor",
+      "label": "走廊人眼",
+      "labelEn": "Corridor Eye-Level",
+      "description": "接近人眼高度的走廊斜视：石拱门、冷暖交界、提灯和通向武器库的台阶。",
+      "eye": [
+        0.9,
+        1.58,
+        0.28
+      ],
+      "target": [
+        -4.4,
+        1.25,
+        -0.4
+      ],
+      "viewSize": 5.65,
+      "fov": 30,
+      "shot": "detail",
+      "subjects": [
+        "library",
+        "armory"
+      ],
+      "labelZh": "走廊人眼"
+    }
+  ],
+  "objects": [
+    {
+      "id": "foundation",
+      "placementRole": "foundation",
+      "tier": "hero",
+      "zone": "foundation",
+      "sceneRole": "rock"
+    },
+    {
+      "id": "camp",
+      "placementRole": "free",
+      "tier": "anchor",
+      "zone": "camp"
+    },
+    {
+      "id": "armory",
+      "placementRole": "free",
+      "tier": "anchor",
+      "zone": "armory"
+    },
+    {
+      "id": "prison",
+      "placementRole": "free",
+      "tier": "anchor",
+      "zone": "prison"
+    },
+    {
+      "id": "library",
+      "placementRole": "free",
+      "tier": "anchor",
+      "zone": "library"
+    },
+    {
+      "id": "river",
+      "placementRole": "free",
+      "tier": "anchor",
+      "zone": "river",
+      "sceneRole": "river"
+    },
+    {
+      "id": "river_water",
+      "placementRole": "free",
+      "tier": "secondary",
+      "zone": "river",
+      "sceneRole": "water"
+    },
+    {
+      "id": "treasure_hall",
+      "placementRole": "free",
+      "tier": "hero",
+      "zone": "treasure"
+    },
+    {
+      "id": "portal",
+      "placementRole": "free",
+      "tier": "hero",
+      "zone": "treasure"
+    },
+    {
+      "id": "drawbridge",
+      "placementRole": "free",
+      "tier": "anchor",
+      "zone": "river",
+      "sceneRole": "bridge",
+      "labelZh": "机关吊桥",
+      "labelEn": "Mechanical Drawbridge"
+    },
+    {
+      "id": "treasure_gate",
+      "placementRole": "free",
+      "tier": "anchor",
+      "zone": "treasure"
+    },
+    {
+      "id": "secret_book",
+      "placementRole": "free",
+      "tier": "secondary",
+      "zone": "library",
+      "sceneRole": "book"
+    },
+    {
+      "id": "arcane_tome",
+      "placementRole": "free",
+      "tier": "secondary",
+      "zone": "library",
+      "sceneRole": "book"
+    },
+    {
+      "id": "golden_key",
+      "placementRole": "free",
+      "tier": "secondary",
+      "zone": "prison",
+      "labelZh": "金色钥匙",
+      "labelEn": "Golden Key"
+    },
+    {
+      "id": "hero_chest",
+      "placementRole": "free",
+      "tier": "anchor",
+      "zone": "treasure"
+    },
+    {
+      "id": "camp_chest",
+      "placementRole": "free",
+      "tier": "secondary",
+      "zone": "camp"
+    },
+    {
+      "id": "armory_chest",
+      "placementRole": "free",
+      "tier": "secondary",
+      "zone": "armory"
+    },
+    {
+      "id": "library_chest",
+      "placementRole": "free",
+      "tier": "secondary",
+      "zone": "library"
+    },
+    {
+      "id": "guardian_statues",
+      "placementRole": "free",
+      "tier": "anchor",
+      "zone": "treasure"
+    }
+  ],
+  "zones": [
+    {
+      "id": "foundation",
+      "purpose": "分层切面岩石地基、断裂岩层、发光矿脉、边缘苔藓与黄铜铭牌",
+      "focal": "plinth_plaque",
+      "objects": [
+        "foundation"
+      ]
+    },
+    {
+      "id": "camp",
+      "purpose": "入口处温暖的驻营区，讲述刚刚有人离开的故事",
+      "focal": "篝火、铁锅与地图桌",
+      "objects": [
+        "camp",
+        "camp_chest"
+      ]
+    },
+    {
+      "id": "armory",
+      "purpose": "陈列、打造和维修武器的琥珀色石室",
+      "focal": "盔甲架与武器墙",
+      "objects": [
+        "armory",
+        "armory_chest"
+      ]
+    },
+    {
+      "id": "prison",
+      "purpose": "冷蓝潮湿的三间牢房、隐秘壁龛与金钥匙",
+      "focal": "三扇铁栏门与滑墙",
+      "objects": [
+        "prison",
+        "golden_key"
+      ]
+    },
+    {
+      "id": "library",
+      "purpose": "紫光与烛光下的知识圣所，红色机关书在此",
+      "focal": "中央悬浮魔法书、红色机关书",
+      "objects": [
+        "library",
+        "secret_book",
+        "arcane_tome",
+        "library_chest"
+      ]
+    },
+    {
+      "id": "river",
+      "purpose": "下沉的地下河、排水管、小瀑布与可升降机械吊桥",
+      "focal": "吊桥、齿轮绞盘与拉杆",
+      "objects": [
+        "river",
+        "river_water",
+        "drawbridge"
+      ]
+    },
+    {
+      "id": "treasure",
+      "purpose": "抬高的八边形宝藏大厅、两位守护者和符文传送门",
+      "focal": "主宝箱、传送门",
+      "objects": [
+        "treasure_hall",
+        "portal",
+        "treasure_gate",
+        "hero_chest",
+        "guardian_statues"
+      ]
+    }
+  ],
+  "hierarchy": {
+    "tier1": [
+      "foundation",
+      "treasure_hall",
+      "portal"
+    ],
+    "tier2": [
+      "camp",
+      "armory",
+      "prison",
+      "library",
+      "river",
+      "drawbridge",
+      "treasure_gate",
+      "hero_chest",
+      "guardian_statues"
+    ],
+    "tier3": [
+      "camp_chest",
+      "armory_chest",
+      "library_chest",
+      "secret_book",
+      "arcane_tome",
+      "golden_key"
+    ],
+    "tier4": [
+      "river_water"
+    ]
+  },
+  "ground": {
+    "surfaces": [
+      "foundation"
+    ],
+    "maxSlopeDegrees": 18,
+    "contactTolerance": 0.12
+  },
+  "route": []
+}

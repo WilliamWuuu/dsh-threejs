@@ -1,0 +1,174 @@
+{
+  "request": "创建「Neon District 2099」：约 50–80 米长的旗舰级赛博朋克雨夜街区，2099 年凌晨 2:17，暴雨刚过仍下细雨。暖黄深夜拉面店是视觉中心，周边有便利店、维修铺、巷道、旧楼改造、外露管线与消防梯；高架磁悬浮轨道横跨街道且周期有未来列车驶过；远景是雾中的巨型摩天楼、全息广告和飞行器。强调湿沥青与积水反射、霓虹对墙面地面的真实染色、克制 Bloom 与电影感。必须支持鼠标旋转、滚轮缩放、右键平移、恢复初始视角、自动电影运镜，以及 5 个预设机位：Hero View、Street Level、Ramen Shop、Skyline、Vertical City。点击拉面招牌切换营业灯光，点击轨道信号灯召唤列车，切换小雨/暴雨/雨后，并支持性能降级。最终交付可运行可交互 Three.js 工程、五机位高清截图与交互说明。",
+  "intent": "以拉面店为绝对焦点的高密度室外街区；街道宽约 9 m、纵深约 60 m，两侧建筑 14–30 m，远景高楼 45–90 m，高架轨道横跨街道中部上空；5 个锁定机位各司其职，动态节奏彼此独立。",
+  "assumptions": [
+    "场景坐标以米为单位，Y 向上；主街沿 Z 轴延伸，近端在 +Z，远端 T 字路口在 -Z。",
+    "拉面店位于主街左侧（-X），门面朝 +X；Hero 机位从右侧近端斜望店面、轨道与远景。",
+    "所有程序化纹理、几何、字体绘制与动画均保存在工程本地，不依赖远程资源加载。",
+    "街区没有行人角色；雨、蒸汽、涟漪、霓虹闪烁、全息扫描、列车与飞行器构成持续城市运转感。",
+    "街区为室外场景：主街、人行道、建筑、天桥、轨道等按固定世界地标（foundation）定位；对象级 on/support 仅适用于可移动道具与台面，不用于整体建筑群的包围盒。"
+  ],
+  "unverifiedFacts": [
+    "街区尺度与建筑高度为美术设计估算，非真实测绘数据。"
+  ],
+  "objects": [
+    {
+      "id": "wet_road"
+    },
+    {
+      "id": "puddle_plaza"
+    },
+    {
+      "id": "ramen_shop",
+      "solid": true
+    },
+    {
+      "id": "ramen_interior",
+      "height": [
+        0,
+        4
+      ]
+    },
+    {
+      "id": "ramen_sign"
+    },
+    {
+      "id": "left_row_upper",
+      "solid": true
+    },
+    {
+      "id": "right_row",
+      "solid": true
+    },
+    {
+      "id": "convenience_store",
+      "solid": true
+    },
+    {
+      "id": "repair_shop",
+      "solid": true
+    },
+    {
+      "id": "maglev_track",
+      "height": [
+        5,
+        13
+      ]
+    },
+    {
+      "id": "maglev_train",
+      "height": [
+        2,
+        5
+      ]
+    },
+    {
+      "id": "pedestrian_bridge",
+      "height": [
+        5,
+        10
+      ]
+    },
+    {
+      "id": "alley_structures",
+      "height": [
+        0,
+        12
+      ]
+    },
+    {
+      "id": "vending_machine",
+      "solid": true
+    },
+    {
+      "id": "street_furniture"
+    },
+    {
+      "id": "holo_ad",
+      "height": [
+        12,
+        45
+      ]
+    },
+    {
+      "id": "skyline_towers"
+    },
+    {
+      "id": "sky_traffic"
+    },
+    {
+      "id": "neon_blade_signs",
+      "height": [
+        2,
+        14
+      ]
+    },
+    {
+      "id": "utility_details"
+    },
+    {
+      "id": "steam",
+      "height": [
+        0,
+        9
+      ]
+    }
+  ],
+  "routeTo": {
+    "object": "ramen_shop",
+    "maxDistance": 2
+  },
+  "viewCount": 5,
+  "views": [
+    {
+      "id": "hero",
+      "subjects": [
+        "ramen_shop",
+        "ramen_sign",
+        "maglev_track",
+        "skyline_towers",
+        "puddle_plaza"
+      ],
+      "locked": true
+    },
+    {
+      "id": "street_level",
+      "subjects": [
+        "wet_road",
+        "ramen_shop",
+        "neon_blade_signs",
+        "puddle_plaza"
+      ],
+      "locked": true
+    },
+    {
+      "id": "ramen_shop",
+      "subjects": [
+        "ramen_shop",
+        "ramen_interior",
+        "ramen_sign"
+      ],
+      "locked": true
+    },
+    {
+      "id": "skyline",
+      "subjects": [
+        "skyline_towers",
+        "maglev_track",
+        "ramen_shop",
+        "holo_ad"
+      ],
+      "locked": true
+    },
+    {
+      "id": "vertical_city",
+      "subjects": [
+        "skyline_towers",
+        "maglev_track",
+        "holo_ad",
+        "ramen_sign"
+      ],
+      "locked": true
+    }
+  ]
+}

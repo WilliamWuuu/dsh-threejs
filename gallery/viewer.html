@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__TITLE__ · DSH Three.js</title>
+<link rel="icon" href="../mark.svg"><link rel="stylesheet" href="../style.css">
+</head>
+<body class="viewer" data-id="__ID__">
+<header>
+<a class="return" href="../#__ID__"><i data-icon="back"></i><span data-zh="作品馆" data-en="Gallery"></span></a>
+<nav>
+<button id="savePower"><i data-icon="quality"></i><span data-zh="省电模式" data-en="Eco mode"></span></button>
+<button class="brief"><i data-icon="code"></i><span data-zh="创作提示词" data-en="Prompt"></span></button>
+<a class="download" href="../downloads/__ID__.zip" download><i data-icon="download"></i><span data-zh="下载工程" data-en="Source ZIP"></span></a>
+<button id="screen" data-zh="全屏" data-en="Fullscreen"><i data-icon="expand"></i></button>
+</nav></header>
+<main>
+<iframe title="__TITLE__" allow="fullscreen"></iframe>
+<div id="fallback" hidden>
+  <h1>__TITLE__</h1>
+  <p data-zh="场景未能启动。请使用支持 WebGL 2 的浏览器并开启硬件加速。" data-en="The scene could not start. Enable hardware acceleration in a WebGL 2 browser."></p>
+  <button id="retry" class="primary" data-zh="重试" data-en="Retry"></button>
+</div>
+</main>
+<script type="module" src="../app.mjs"></script>
+</body></html>

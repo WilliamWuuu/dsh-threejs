@@ -1,0 +1,29 @@
+{
+  "name": "the-forgotten-dungeon",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The Forgotten Dungeon — a collectible, interactive miniature dungeon diorama built with Three.js and dsh-threejs.",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4174",
+    "test:e2e": "node tests/e2e-flow.mjs",
+    "test:ui": "node tests/ui-test.mjs",
+    "test:perf": "node tests/perf-test.mjs",
+    "capture": "node tests/capture-final.mjs"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "8.3.8"
+  },
+  "dshScene": {
+    "templateVersion": "1.0.4"
+  }
+}
