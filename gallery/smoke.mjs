@@ -8,7 +8,7 @@ const browser = await chromium.launch({
   executablePath:process.env.CHROME_PATH, channel:process.env.CHROME_PATH ? undefined : 'chrome',
   args:['--enable-unsafe-swiftshader','--enable-webgl','--ignore-gpu-blocklist']
 })
-const page = await browser.newPage({viewport:{width:1440,height:900}})
+const page = await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:process.env.CI ? 0.5 : 1})
 page.setDefaultTimeout(120000)
 page.on('console', msg=>{if(msg.type()==='error') console.error(msg.text().slice(0,240))})
 const errors = []
@@ -17,7 +17,7 @@ page.on('response',r=>{ if(!r.ok() && r.status()>=400) errors.push(r.url()) })
 const snap = async name => {
   console.log('Capture',name)
   await page.waitForTimeout(750)
-  await page.screenshot({path:fileURLToPath(new URL('./out/'+name+'.jpg',import.meta.url)),quality:86,timeout:120000})
+  await page.screenshot({path:fileURLToPath(new URL('./out/'+name+'.jpg',import.meta.url)),quality:86,timeout:120000,scale:'css'})
 }
 try {
   await page.goto(url)
@@ -38,14 +38,14 @@ try {
   for (const [i,w] of worlds.entries()){
     if(process.env.WORLD && i!==Number(process.env.WORLD)) continue
     // GitHub-hosted Chrome uses a software GPU. Keep desktop CSS dimensions at a lower raster density.
-    const cdp=await page.context().newCDPSession(page)
-    await cdp.send('Emulation.setDeviceMetricsOverride',{width:1060,height:710,deviceScaleFactor:0.48,mobile:false})
+    await page.setViewportSize({width:1060,height:710})
     await page.locator('#strip button').nth(i).click()
     await page.click('#enter')
     await page.waitForURL(url+w.id+'/')
     await page.waitForSelector('iframe')
     await page.waitForFunction(()=>document.querySelector('iframe').contentWindow.studio?.setGalleryEco!==undefined,null,{timeout:150000,polling:300})
     const frame=page.frames()[1]
+    assert.equal(await frame.evaluate(()=>innerWidth),1060)
     await snap('view'+i)
     await page.locator('#savePower:enabled').dispatchEvent('click')
     assert.equal(await frame.evaluate(()=>window.studio.getRenderState().renderer.getPixelRatio()),.8)
@@ -56,12 +56,12 @@ try {
     await frame.locator(selector).dispatchEvent('click')
     await page.waitForTimeout(400)
     assert.notEqual(await state(),before)
-    await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:0.75,mobile:true})
+    await page.setViewportSize({width:390,height:844})
     await snap('phone'+i)
+    assert.equal(await frame.evaluate(()=>innerWidth),390)
+    if(i===2) assert.equal(await frame.locator('#journalHead').getAttribute('aria-expanded'),'false')
     await page.locator('.return').dispatchEvent('click')
     await page.waitForURL(url+'#'+w.id)
-    await cdp.send('Emulation.clearDeviceMetricsOverride')
-    await cdp.detach()
     await page.waitForSelector('#enter')
     assert.ok((await page.locator('#enter').getAttribute('href')).includes(w.id))
     console.log(w.title+' OK')

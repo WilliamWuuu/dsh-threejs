@@ -463,8 +463,17 @@ export async function startViewer({ buildScene, plan, cup }) {
     if (!journal) return
     const collapsed = journal.classList.toggle('collapsed')
     journalHead?.setAttribute('aria-expanded', String(!collapsed))
-    if (journalFold) journalFold.textContent = collapsed ? '+' : '–'
+    if (journalFold) {
+      journalFold.textContent = collapsed ? '+' : '–'
+      journalFold.setAttribute('aria-label', collapsed ? '展开探索手记' : '收起探索手记')
+    }
   }
+  const compact = window.matchMedia('(max-width: 760px), (max-height: 540px)')
+  function fitJournal() {
+    if (compact.matches && !journal?.classList.contains('collapsed')) toggleJournal()
+  }
+  fitJournal()
+  compact.addEventListener('change', fitJournal)
   journalHead?.addEventListener('click', toggleJournal)
   journalHead?.addEventListener('keydown', e => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleJournal() }

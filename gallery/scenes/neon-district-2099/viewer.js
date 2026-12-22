@@ -501,17 +501,15 @@ export async function startViewer({ buildScene, plan, cup }) {
     updateFps(dt)
   }
 
-  // pose the opening frame, wait for the loader fade, then expose the host inspector API
-  resize()
+  // Configure the lens and weather before the first GPU draw. resize() renders once.
   const query = new URLSearchParams(location.search)
   const requestedView = query.get('view')
   const requestedWeather = query.get('weather')
-  setViewImmediate(plan.views.some(v => v.id === requestedView) ? requestedView : plan.views[0].id)
   if (['drizzle', 'storm', 'after'].includes(requestedWeather)) api.setWeather?.(requestedWeather)
   if (query.get('quality') === 'low') { state.quality = 'low'; api.setQuality?.('low') }
   if (query.get('ui') === '0') document.body.classList.add('ui-hidden')
+  setViewImmediate(plan.views.some(v => v.id === requestedView) ? requestedView : plan.views[0].id, false)
   resize()
-  setViewImmediate(activeView)
   refreshUI()
   window.__dshRenderState = { THREE: T, scene, camera, controls, renderer, render: renderOnce, composer, world, api }
   const boot = q('#boot')

@@ -437,7 +437,8 @@ export async function startViewer({ buildScene, plan, cup }) {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight)
     renderer.setPixelRatio(pixelRatio())
     renderer.setSize(w, h, false)
-    if (composer) composer.setSize(w, h)
+    composer?.setPixelRatio?.(pixelRatio())
+    composer?.setSize(w, h)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
     render()
