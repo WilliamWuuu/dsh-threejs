@@ -123,7 +123,7 @@ const wallMsg = await page.evaluate(() => window.studio.interact('secretWall'));
 await pickAndClick('cellC', { wait: 200 }); await adv(0.8); check('cellC_open', (await worldState()).doors.cellC === 1 && await page.evaluate(() => Math.abs(window.studio.getWorld().groups[2].doors[2].pivot.rotation.y - (window.studio.getWorld().groups[2].doors[2].closedY + (window.studio.getWorld().groups[2].doors[2].openY - window.studio.getWorld().groups[2].doors[2].closedY))) < 0.02), await worldState())
 await page.waitForTimeout(150); await page.screenshot({ path: 'test-artifacts/e2e_cell_open.png' })
 await pickAndClick('cellC', { wait: 200 }); await adv(0.8); check('cellC_closed', (await worldState()).doors.cellC === 0)
-// preset + wall + orbit buttons already tested in ui-test
+// preset + wall + orbit buttons already tested in check-ui
 log('LOGS', logs)
 console.log('E2E OK — results:', results.filter(r => r.label.startsWith('FAIL')).length, 'failures, logs:', logs.length)
 await browser.close()

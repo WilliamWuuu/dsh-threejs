@@ -9,8 +9,8 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4174",
     "test:e2e": "node tests/e2e-flow.mjs",
-    "test:ui": "node tests/ui-test.mjs",
-    "test:perf": "node tests/perf-test.mjs",
+    "test:ui": "node tests/check-ui.mjs",
+    "test:perf": "node tests/check-performance.mjs",
     "capture": "node tests/capture-final.mjs"
   },
   "engines": {
