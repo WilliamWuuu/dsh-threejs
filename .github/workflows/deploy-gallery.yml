@@ -24,24 +24,54 @@ jobs:
           cache: npm
           cache-dependency-path: gallery/scenes/*/package-lock.json
       - run: node gallery/build.mjs
-      - name: Test gallery and exports
-        run: |
-          python3 -m http.server 4197 --bind 127.0.0.1 --directory gallery/dist &
-          server=$!
-          trap 'kill "$server"' EXIT
-          node gallery/smoke.mjs
-          for zip in gallery/dist/downloads/*.zip; do unzip -tq "$zip"; done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: gallery-screens
-          path: gallery/out/*.jpg
-          retention-days: 3
+      - name: Test downloads
+        run: for zip in gallery/dist/downloads/*.zip; do unzip -tq "$zip"; done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: gallery/dist
-  deploy:
+  check:
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        world: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+      - name: Prepare Chrome and serve the exact Pages artifact
+        run: |
+          mkdir -p site/dsh-threejs
+          tar -xf artifact.tar -C site/dsh-threejs
+          npm ci --prefix gallery/scenes/the-forgotten-dungeon --no-audit --no-fund
+          mkdir -p "$HOME/.local/share/fonts"
+          curl -fLsS --retry 2 https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf -o "$HOME/.local/share/fonts/sc.otf"
+          fc-cache "$HOME/.local/share/fonts"
+      - name: Test navigation, WebGL, quality and interaction
+        env:
+          WORLD: ${{ matrix.world }}
+          SITE: http://127.0.0.1:4197/dsh-threejs/
+        run: |
+          python3 -m http.server 4197 --bind 127.0.0.1 --directory site &
+          server=$!
+          trap 'kill "$server"' EXIT
+          node gallery/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gallery-screens-${{ matrix.world }}
+          path: gallery/out/*.jpg
+          retention-days: 3
+  deploy:
+    needs: check
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

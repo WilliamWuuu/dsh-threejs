@@ -141,7 +141,7 @@ function atmosphere(){
     ctx.clearRect(0,0,w,h)
     for(const [a,b,r] of particles){
       const rain=selected===0
-      const v=(b+time*(.5+r)*(rain?.0009:-.000036))%1
+      const v=(b+time*(.5+r)*(rain ? .0009 : -.000036))%1
       const y=((v+1)%1)*(h+40)-20
       const x=rain ? a*(w+100)-.11*y : a*w+15*Math.sin(time*.001+b*320)
       if(rain){
@@ -183,7 +183,7 @@ function launch(){
   $('#retry').onclick=()=>location.reload()
   const fail=()=>{fallback.hidden=false;power.disabled=true}
   frame.onload=()=>{
-    const deadline=Date.now()+45000
+    const deadline=Date.now()+150000
     const wait=setInterval(()=>{
       const win=frame.contentWindow
       if(win.studio?.setGalleryEco){
