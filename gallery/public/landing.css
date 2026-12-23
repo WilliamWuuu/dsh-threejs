@@ -96,6 +96,14 @@ h1 em svg {position: absolute; width: 114%; bottom: .065em; left: -4%; fill: cur
   text-wrap: pretty;
 }
 html:lang(en) .intro p {width: min(30em, 94%); line-height: 1.55}
+.intro p code {
+  font: 600 .92em ui-monospace, Menlo, Consolas, monospace;
+  white-space: nowrap;
+  color: var(--ink);
+  background: #ffcfb8;
+  padding: .08em .32em;
+  border-radius: .24em;
+}
 .ctas {gap: 20px; margin-top: clamp(28px, 2.55vw, 48px)}
 .block {
   color: var(--ink);

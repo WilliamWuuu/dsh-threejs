@@ -54,7 +54,7 @@ function translate(){
 translate()
 $('.brief').onclick = () => {
   const w = worlds[selected], b = briefs[w.id]
-  $('#spec').textContent = 'DSH THREE.JS  '+b.version+'   /   '+b.views+t(' 个机位',' VIEWS')
+  $('#spec').textContent = 'dsh-threejs  '+b.version+'   /   '+b.views+t(' 个机位',' VIEWS')
   $('#briefTitle').textContent=w.title
   $('#tip').textContent=t(...w.tip)
   $('textarea').value=b.text
@@ -92,7 +92,7 @@ function gallery(){
   function updateLanguage(){
     $('#lang span').textContent=t('EN','中文')
     $('#lang').setAttribute('aria-label',t('Switch to English','切换到中文'))
-    document.title='DSH Three.js · '+t('用文字创作 3D 场景','Create 3D scenes with words')
+    document.title='dsh-threejs · '+t('用文字创作 3D 场景','Create 3D scenes with words')
     for(const link of document.querySelectorAll('.docs')){
       link.href='https://github.com/WilliamWuuu/dsh-threejs/blob/main/'+t('README.zh-CN.md','README.md')
     }
