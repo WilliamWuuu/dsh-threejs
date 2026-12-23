@@ -3,32 +3,109 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>DSH Three.js · 交互作品馆</title>
-<meta name="description" content="用 DeepSeek Harness 和 dsh-threejs 创作的三个交互世界。探索雨夜街区、天空遗迹与地下城，查看创作提示词摘要并下载 Three.js 工程。">
-<link rel="icon" href="./mark.svg"><link rel="stylesheet" href="./style.css">
-<link rel="preload" href="./fonts/BarlowCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin>
+<title>DSH Three.js · 用文字创作 3D 场景</title>
+<meta name="description" content="用 DeepSeek Harness 的 dsh-threejs 插件，把文字描述变成可编辑的 Three.js 场景。安装插件，试用提示词，探索三个交互世界。">
+<link rel="icon" href="./cube.svg">
+<link rel="preload" href="./fonts/Manrope.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/SourceSerif4-MediumItalic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./landing.css">
 </head>
-<body class="home">
-<div id="backdrops" aria-hidden="true"></div><canvas id="weather" aria-hidden="true"></canvas>
-<header>
-  <div class="brand"><img src="./mark.svg" alt="">DSH Three.js <span data-zh="作品馆" data-en="Gallery"></span></div>
-  <nav><button id="lang"></button><a href="https://github.com/WilliamWuuu/dsh-threejs" class="git" aria-label="GitHub" target="_blank" rel="noopener"><i data-icon="git"></i><span>GitHub</span><i data-icon="out"></i></a></nav>
+<body class="home" id="top">
+<header class="mast">
+  <div class="wrap">
+    <a href="#top" class="brand"><img src="./cube.svg" alt="" width="36" height="40">DSH Three.js</a>
+    <nav>
+      <a href="#start" data-zh="快速开始" data-en="Quick start">快速开始</a>
+      <a href="#gallery" data-zh="作品馆" data-en="Gallery">作品馆</a>
+      <a class="docs" href="https://github.com/WilliamWuuu/dsh-threejs/blob/main/README.zh-CN.md" target="_blank" rel="noopener"><span data-zh="使用文档" data-en="Docs">使用文档</span><i data-icon="out"></i></a>
+    </nav>
+    <div class="tools">
+      <button id="lang"><i data-icon="globe"></i><span>EN</span></button>
+      <a href="https://github.com/WilliamWuuu/dsh-threejs" class="git" aria-label="GitHub" target="_blank" rel="noopener"><i data-icon="git"></i><span>GitHub</span><i data-icon="out"></i></a>
+    </div>
+  </div>
 </header>
 <main>
-  <div class="feature" aria-live="polite">
-    <div class="meta"><b></b><span id="meta"></span></div>
-    <h1></h1>
-    <p id="desc"></p>
-  </div>
-  <div class="actions"><a id="enter" class="primary"><span data-zh="进入世界" data-en="Enter world"></span><i data-icon="arrow"></i></a>
-  <button class="brief"><i data-icon="code"></i><span data-zh="查看提示词" data-en="View prompt"></span></button></div>
+  <section class="hero">
+    <div class="wrap">
+      <div class="intro">
+        <h1 lang="en"><span>All you <em>touch</em></span> <span>and all you <em>see<svg viewBox="0 0 180 25" aria-hidden="true"><path d="M3 19Q74 -3 175 6Q81 7 18 23Z"/></svg></em>.</span></h1>
+        <p data-zh="DSH Three.js 是一款 DeepSeek Harness 插件。用自然语言生成可编辑的 3D 场景，在对话中实时预览、调整和导出。" data-en="DSH Three.js is a DeepSeek Harness plugin that turns words into editable 3D scenes. Preview, refine and export them right in your chat.">DSH Three.js 是一款 DeepSeek Harness 插件。用自然语言生成可编辑的 3D 场景，在对话中实时预览、调整和导出。</p>
+        <div class="ctas">
+          <a href="#start" class="block"><span data-zh="快速开始" data-en="Get started">快速开始</span><i data-icon="down"></i></a>
+          <a href="#gallery" class="block plain"><i data-icon="grid"></i><span data-zh="浏览作品馆" data-en="Explore gallery">浏览作品馆</span></a>
+        </div>
+      </div>
+      <div class="sculpture">
+        <svg class="orbit" viewBox="0 0 600 560" aria-hidden="true">
+          <ellipse cx="300" cy="275" rx="312" ry="107" transform="rotate(-24 300 275)" fill="none" stroke="currentColor" stroke-dasharray="7 6" stroke-width="1.6"/>
+          <path d="M94 55Q98 91 131 93Q98 96 94 131Q90 96 57 93Q90 91 94 55Z"/>
+          <path transform="translate(44 -69)" d="M516 357Q518 384 545 386Q518 388 516 415Q514 388 487 386Q514 384 516 357Z"/>
+          <circle cx="27" cy="346" r="7"/>
+        </svg>
+        <canvas id="knot" tabindex="0" role="img" data-zh="三叶结模型，可拖动或按方向键旋转" data-en="Trefoil knot. Drag or use arrow keys to rotate.">3D</canvas>
+        <div class="hint"><i data-icon="rotate"></i><span data-zh="拖动旋转" data-en="Drag to rotate">拖动旋转</span></div>
+      </div>
+    </div>
+  </section>
+  <div class="ribbon" aria-hidden="true"><div></div></div>
+  <section id="start" class="wrap">
+    <div class="heading">
+      <h2><i data-icon="terminal"></i><span data-zh="快速开始" data-en="Quick start">快速开始</span></h2>
+      <a class="docs" href="https://github.com/WilliamWuuu/dsh-threejs/blob/main/README.zh-CN.md" target="_blank" rel="noopener"><span data-zh="完整文档" data-en="Read the docs">完整文档</span><i data-icon="out"></i></a>
+    </div>
+    <div class="guide">
+      <article>
+        <h3><b>01</b><span data-zh="安装插件" data-en="Install the plugin">安装插件</span></h3>
+        <p data-zh="在已安装 DeepSeek Harness 的终端中运行以下命令，启动 Web 版。" data-en="In a terminal with DeepSeek Harness installed, run these commands to start the web app."></p>
+        <div class="sample">
+          <pre><code>dsh plugin --profile web add dsh-threejs
+dsh --profile web</code></pre>
+          <button class="copy" data-zh="复制命令" data-en="Copy commands"><i data-icon="copy"></i></button>
+        </div>
+      </article>
+      <article>
+        <h3><b>02</b><span data-zh="描述你的场景" data-en="Describe your scene">描述你的场景</span></h3>
+        <p data-zh="在侧边栏打开 Three.js Studio，选择可写的工作区，发送这段提示词。" data-en="Open Three.js Studio in the sidebar, choose a writable workspace and send this prompt."></p>
+        <div class="sample">
+          <p data-zh="在窗边放一张木桌，桌上摆一盏橙色台灯和一本摊开的书。让午后的阳光照在书页上。" data-en="Place a wooden desk by a window with an orange lamp and an open book. Let the afternoon sun fall across the pages."></p>
+          <button class="copy" data-zh="复制提示词" data-en="Copy prompt"><i data-icon="copy"></i></button>
+        </div>
+      </article>
+    </div>
+    <span id="notice" role="status"></span>
+  </section>
+  <section id="gallery" class="wrap" aria-labelledby="galleryTitle">
+    <div class="heading">
+      <h2 id="galleryTitle"><i data-icon="grid"></i><span data-zh="作品馆" data-en="Gallery">作品馆</span></h2>
+    </div>
+    <div class="gallery-frame">
+      <div class="gallery-preview">
+        <div id="backdrops" aria-hidden="true"></div><canvas id="weather" aria-hidden="true"></canvas>
+        <div class="showcase">
+          <div class="feature" aria-live="polite">
+            <div class="meta"><b></b><span id="meta"></span></div>
+            <h3 id="worldTitle"></h3>
+            <p id="desc"></p>
+          </div>
+          <div class="actions"><a id="enter" class="primary"><span data-zh="进入世界" data-en="Enter world"></span><i data-icon="arrow"></i></a>
+          <button class="brief"><i data-icon="code"></i><span data-zh="查看提示词" data-en="View prompt"></span></button></div>
+        </div>
+        <div class="controls">
+          <div class="selection"><div id="strip"></div></div>
+          <div class="steps"><span class="count"><strong id="current"></strong> / 03</span>
+            <button id="prev" data-zh="上一个作品" data-en="Previous world"><i data-icon="back"></i></button>
+            <button id="next" data-zh="下一个作品" data-en="Next world"><i data-icon="arrow"></i></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
-<footer>
-  <div class="selection"><div id="strip"></div></div>
-  <div class="steps"><span class="count"><strong id="current"></strong> / 03</span>
-    <button id="prev" data-zh="上一个作品" data-en="Previous world"><i data-icon="back"></i></button>
-    <button id="next" data-zh="下一个作品" data-en="Next world"><i data-icon="arrow"></i></button>
-  </div>
+<footer class="wrap"><a class="brand" href="#top"><img src="./cube.svg" alt="" width="28" height="32">DSH Three.js</a>
+  <a href="#top"><span data-zh="返回顶部" data-en="Back to top">返回顶部</span><i data-icon="up"></i></a>
 </footer>
 <script type="module" src="./app.mjs"></script>
+<script type="module" src="./landing.mjs"></script>
 </body></html>
